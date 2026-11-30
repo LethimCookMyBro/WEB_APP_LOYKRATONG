@@ -110,10 +110,14 @@ function App() {
 
   useEffect(() => {
     if (!socket) return undefined;
+    let known = false;
     const onConnect = () => { setOnline(true); socket.emit('join', { role: 'participant' }); };
-    const onDisconnect = () => setOnline(false);
+    const onDisconnect = () => { setOnline(false); known = false; };
+    // the first state after (re)connecting is just the current state, not an
+    // opening happening now — only celebrate a change we actually saw
     const onState = (s) => setCeremony((prev) => {
-      if (!prev.opened && s.opened) { setJustOpened(Date.now()); }
+      if (known && !prev.opened && s.opened) setJustOpened(Date.now());
+      known = true;
       return { opened: !!s.opened, opening: !!s.opening };
     });
     socket.on('connect', onConnect); socket.on('disconnect', onDisconnect); socket.on('ceremony_state', onState);
@@ -706,10 +710,10 @@ function SendView({ state, update, t, go, ceremony, justOpened, online }) {
           <span className="lk-sent-ico">🪷</span>
           <Heading level={2} justify="center">{t('sent')}</Heading>
           <Text color="secondary" justify="center" display="block">{t('sentSub')}</Text>
-          <HStack gap={2} width="100%">
-            <Button label={t('edit')} width="100%" onClick={() => go('capture')} />
-            <Button label={t('again')} variant="primary" width="100%" icon={<Icon icon={RotateCcw} />} onClick={() => { setPhase('ready'); resetItem(); }} />
-          </HStack>
+          <VStack gap={2} width="100%">
+            <Button label={t('again')} variant="primary" size="lg" width="100%" icon={<Icon icon={RotateCcw} />} onClick={() => { setPhase('ready'); resetItem(); }} />
+            <Button label={t('edit')} variant="ghost" width="100%" onClick={() => go('capture')} />
+          </VStack>
         </VStack>
       </Card>
     );

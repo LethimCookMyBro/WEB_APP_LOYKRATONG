@@ -29,7 +29,9 @@ body {
 .lk-progress { display: grid; gap: 8px; margin: 2px 0 18px; }
 .lk-progress-label { opacity: .95; }
 .lk-main { animation: lk-in .35s cubic-bezier(.2, .8, .2, 1) both; }
-@keyframes lk-in { from { opacity: 0; transform: translateY(10px); } }
+/* fade only: a transform here would make .lk-main the containing block of
+   the fixed bottom bar, pinning the bar to the content instead of the screen */
+@keyframes lk-in { from { opacity: 0; } }
 .lk-head { margin-bottom: 4px; }
 .lk-head h1 { font-size: 1.65rem; line-height: 1.25; }
 .lk-divider { width: 100%; height: 1px; background: var(--color-border); margin: 4px 0; }
