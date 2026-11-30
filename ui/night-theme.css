@@ -1,0 +1,63 @@
+/* Loy Krathong night theme for Astryx.
+ * Astryx keeps its theme tokens in the `astryx-theme` cascade layer; these
+ * rules are not in a layer, so they win. Night river navy, candle gold,
+ * lotus pink. Always dark. */
+
+[data-astryx-theme] {
+  color-scheme: dark;
+
+  /* surfaces */
+  --color-background-body: #070b1f;
+  --color-background-surface: #111842;
+  --color-background-card: #0f1639;
+  --color-background-popover: #141c4a;
+  --color-background-muted: #18205a;
+
+  /* text */
+  --color-text-primary: #f7f2e8;
+  --color-text-secondary: #bdb8d3;
+  --color-text-disabled: #6f6a8c;
+  --color-text-accent: #ffe1a1;
+
+  /* accent = candle gold */
+  --color-accent: #f5c66a;
+  --color-accent-muted: rgba(245, 198, 106, 0.2);
+  --color-on-accent: #241703;
+  --color-icon-accent: #f5c66a;
+  --color-icon-primary: #f7f2e8;
+  --color-icon-secondary: #bdb8d3;
+
+  /* lines */
+  --color-border: rgba(255, 255, 255, 0.12);
+  --color-border-emphasized: rgba(255, 223, 158, 0.5);
+
+  /* states */
+  --color-overlay: rgba(255, 255, 255, 0.06);
+  --color-overlay-hover: rgba(255, 255, 255, 0.1);
+  --color-overlay-pressed: rgba(255, 255, 255, 0.16);
+  --color-tint-hover: rgba(255, 225, 161, 0.08);
+  --color-success: #5fd3b3;
+  --color-success-muted: rgba(95, 211, 179, 0.18);
+  --color-error: #ff7a7a;
+  --color-error-muted: rgba(255, 122, 122, 0.18);
+  --color-warning: #ffb547;
+  --color-info: #8fb4ff;
+  --color-background-pink: rgba(255, 143, 171, 0.16);
+  --color-text-pink: #ffc2d1;
+  --color-shadow: rgba(0, 0, 0, 0.45);
+
+  /* type: Latin in Figtree, Thai and Japanese in Noto */
+  --font-family-body: 'Figtree', 'Noto Sans Thai', 'Noto Sans JP', system-ui, sans-serif;
+  --font-family-heading: 'Figtree', 'Mitr', 'Noto Sans JP', system-ui, sans-serif;
+
+  /* rounder, friendlier shapes */
+  --radius-element: 14px;
+  --radius-container: 20px;
+  --radius-inner: 10px;
+}
+
+/* Thai participants: Thai first; Japanese participants: Japanese first */
+[data-astryx-theme][lang='ja'], [lang='ja'] [data-astryx-theme] {
+  --font-family-body: 'Figtree', 'Noto Sans JP', 'Noto Sans Thai', system-ui, sans-serif;
+  --font-family-heading: 'Figtree', 'Noto Sans JP', 'Mitr', system-ui, sans-serif;
+}

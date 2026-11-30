@@ -10,28 +10,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Mitr:wght@400;500&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+Thai+Looped:wght@400;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/style.css">
+<!-- the older stylesheet (camera, writing pad, 3D view) sits above Astryx's reset and below its components -->
+<style>@layer reset, legacy, astryx-base, astryx-theme;</style>
+<style>@import url('/css/style.css') layer(legacy);</style>
+<link rel="stylesheet" href="/app/phone.css">
 <script type="importmap">
 { "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/addons/" } }
 </script>
 </head>
 <body>
-  <div class="sky-bg" aria-hidden="true"><div class="moon"></div></div>
-  <div class="toast-wrap" id="toasts" aria-live="polite"></div>
-  <div class="app" id="app">
-    <header class="topbar">
-      <div class="brand">
-        <img class="brand-logo" src="/assets/lotus.svg" alt="">
-        <div class="brand-title" id="brandTitle">ลอยกระทง 3 มิติ</div>
-      </div>
-      <div class="spacer"></div>
-      <span class="conn" id="conn" role="status"><span class="dot" id="connDot"></span></span>
-    </header>
-    <nav class="progress" id="progress" hidden></nav>
-    <main id="screen" class="screen"></main>
-  </div>
-  <div class="actionbar" id="actionbar" hidden><div class="actionbar-inner" id="actionbarInner"></div></div>
+  <div id="app"></div>
   <script src="/socket.io/socket.io.js"></script>
-  <script type="module" src="/js/mobile-client.js"></script>
+  <script type="module" src="/app/phone.js"></script>
 </body>
 </html>

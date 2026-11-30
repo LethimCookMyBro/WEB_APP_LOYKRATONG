@@ -82,6 +82,10 @@ cloudflared tunnel --url http://localhost:3000
 ```text
 ├── server.js                    # Express + Socket.io (state พิธี, ตรวจข้อมูล, rate limit, QR)
 ├── lib/validate.js              # ตรวจและทำความสะอาดข้อมูลกระทงจากเบราว์เซอร์
+├── ui/                         # หน้ามือถือและหน้า host (React + Astryx design system, JSX)
+│   ├── phone.jsx / host.jsx / kit.jsx
+│   ├── night-theme.css          # ธีมกลางคืน (น้ำเงินเข้ม ทอง ชมพูดอกบัว) ทับธีม neutral ของ Astryx
+│   └── app.css
 ├── public/
 │   ├── index.html / host.html / stage.html
 │   ├── css/style.css            # Design system (ธีมคืนลอยกระทง)
@@ -93,12 +97,11 @@ cloudflared tunnel --url http://localhost:3000
 │       ├── image-processor.js   # หากระดาษในรูป, แก้มุมมอง (homography), ตัดพื้นหลังลายมือ, ครอปเฉพาะตัวหนังสือ
 │       ├── capture-ui.js        # กล้อง + เส้นขอบกระดาษสด ๆ + หน้าปรับมุม
 │       ├── write-pad.js         # เขียนบนจอทีละตัว (ตัวอย่างจาง ๆ + วิธีเขียน) แล้วรวมเป็นภาพลายมือ
-│       ├── mobile-client.js     # ขั้นตอนทั้งหมดบนมือถือผู้เข้าร่วม
-│       ├── host.js              # หน้าผู้ดำเนินรายการ
 │       ├── stage-projection.js  # ฉากจอใหญ่ (Three.js)
 │       ├── float-scene.js       # ฉากมุมมองบุคคลที่ 1 (มือถือ + แผงพิธีเปิด)
 │       ├── krathong-model.js    # โมเดลกระทง 3D (procedural หรือ .glb)
 │       ├── scene-env.js         # น้ำ, ท้องฟ้า, ดาว, พระจันทร์, โคมลอย, ทิวทัศน์วัด, bloom
+│       ├── thai-strokes.js      # หาเส้นทางปากกาของตัวอักษรไทยจากฟอนต์หัวกลม (เริ่มที่หัว)
 │       ├── pattern-view.js      # แบบฝึกเขียน (ลำดับขีดญี่ปุ่น / เส้นประภาษาไทย)
 │       ├── audio.js             # เพลงและเสียงเอฟเฟกต์ (สังเคราะห์ด้วย Web Audio)
 │       └── data/stroke-data-ja.js  # ข้อมูลลำดับขีดจาก KanjiVG
@@ -177,6 +180,12 @@ Three.js ถูกเสิร์ฟจาก `node_modules` ของเคร�
 
 ```bash
 npm test
+```
+
+หน้ามือถือและหน้า host เขียนด้วย React + [Astryx](https://github.com/meta/astryx) (design system ของ Meta, MIT) อยู่ในโฟลเดอร์ `ui/` แก้แล้วต้อง build ใหม่ (ไฟล์ผลลัพธ์ใน `public/app/` ถูก commit ไว้ เซิร์ฟเวอร์จึงไม่ต้อง build และไม่ต้องพึ่ง CDN):
+
+```bash
+npm run build:ui
 ```
 
 สร้างข้อมูลลำดับขีดใหม่:

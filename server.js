@@ -3,6 +3,7 @@
 //   /host    host / MC control view (host.html)
 //   /stage   projector view (stage.html)
 import express from 'express';
+import compression from 'compression';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { networkInterfaces } from 'node:os';
@@ -50,6 +51,9 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   next();
 });
+
+// gzip: the phone app bundle is ~880 KB raw, ~290 KB compressed
+app.use(compression());
 
 // Three.js served locally so the stage keeps working without internet.
 app.use('/vendor/three/addons', express.static(path.join(__dirname, 'node_modules/three/examples/jsm'), { maxAge: '7d' }));
