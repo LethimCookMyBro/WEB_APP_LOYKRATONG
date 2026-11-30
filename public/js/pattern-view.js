@@ -1,10 +1,12 @@
 // pattern-view.js — writing practice ("pattern view").
 //  • Japanese: real stroke order from KanjiVG, animated stroke by stroke with
 //    numbered strokes, on a 十字 practice grid.
-//  • Thai: dashed tracing outline in a looped (หัวกลม) font on 4-line paper,
-//    animated character by character. (No stroke-order dataset exists for Thai,
-//    so this is a tracing guide, not a stroke-order guide.)
+//  • Thai: the pen path worked out from the looped (หัวกลม) font by
+//    thai-strokes.js — start at the round head, follow the line, then vowel
+//    and tone marks — drawn with a moving pen on 4-line paper. (No official
+//    stroke-order dataset exists for Thai, so this is a guide.)
 import { STROKES as BUNDLED } from './data/stroke-data-ja.js';
+import { thaiStrokes, BOX } from './thai-strokes.js';
 
 // bundled kana + wish kanji, extended at runtime from /api/strokes
 const STROKES = { ...BUNDLED };
@@ -35,6 +37,39 @@ export function graphemes(text) {
     return [...new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(text)].map((s) => s.segment);
   }
   return text.match(/[฀-๿][ัิ-ฺ็-๎]*|./gsu) || [];
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Drawing polylines with a moving pen                                 */
+/* ------------------------------------------------------------------ */
+const toD = (pts) => 'M' + pts.map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' L');
+
+/**
+ * Animate `paths` one after another (stroke-dashoffset) with a pen dot that
+ * follows the line. Returns a stop() function.
+ */
+function animatePaths(paths, pen, { speed = 1, unitsPerSec = 60, gap = 220, done } = {}) {
+  let raf = 0; let stopped = false;
+  const lens = paths.map((p) => p.getTotalLength());
+  paths.forEach((p, i) => { p.style.transition = 'none'; p.style.strokeDasharray = `${lens[i]} ${lens[i]}`; p.style.strokeDashoffset = String(lens[i]); p.setAttribute('opacity', 1); });
+  let i = 0; let t0 = performance.now() + 150;
+  const tick = (now) => {
+    if (stopped) return;
+    if (i >= paths.length) { pen?.setAttribute('opacity', 0); done?.(); return; }
+    const dur = Math.max(350, (lens[i] / unitsPerSec) * 1000) / speed;
+    const f = Math.min(1, Math.max(0, (now - t0) / dur));
+    const e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2; // ease in-out
+    paths[i].style.strokeDashoffset = String(lens[i] * (1 - e));
+    if (pen) {
+      const q = paths[i].getPointAtLength(lens[i] * e);
+      pen.setAttribute('cx', q.x); pen.setAttribute('cy', q.y); pen.setAttribute('opacity', 1);
+    }
+    if (f >= 1) { i++; t0 = now + gap / speed; }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  return () => { stopped = true; cancelAnimationFrame(raf); };
 }
 
 /* ------------------------------------------------------------------ */
@@ -133,64 +168,62 @@ function renderThai(container, text) {
   const wrap = document.createElement('div');
   wrap.className = 'pattern-line';
   container.appendChild(wrap);
-  const fs = 72; const H = 132;
+  const fs = 72; const H = 132; const X0 = 12;
   const lines = { top: 22, xTop: 50, base: 92, bottom: 116 };
   const svg = el('svg', { viewBox: `0 0 400 ${H}`, height: H });
   wrap.appendChild(svg);
-  const guides = el('g', {}, svg);
   const font = "'Noto Sans Thai Looped','Noto Sans Thai',sans-serif";
-  const ghost = el('text', { x: 12, y: lines.base, 'font-size': fs, 'font-family': font, fill: 'none', stroke: '#c9b79d', 'stroke-width': 1.2, 'stroke-dasharray': '3 3' }, svg);
-  const ink = el('text', { x: 12, y: lines.base, 'font-size': fs, 'font-family': font, fill: 'none', stroke: 'none' }, svg);
   const clusters = graphemes(text);
-  const spans = clusters.map((c) => {
-    const ts = el('tspan', {}, ink);
-    ts.textContent = c;
-    return ts;
-  });
-  ghost.textContent = text;
+  let ink = []; let pen = null; let stopAnim = () => {};
 
   function layout() {
-    let w = 400;
-    try { w = Math.max(200, ghost.getComputedTextLength() + 24); } catch { /* not rendered yet */ }
+    stopAnim();
+    svg.innerHTML = '';
+    const g = document.createElement('canvas').getContext('2d');
+    g.font = `${fs}px ${font}`;
+    const w = Math.max(200, g.measureText(text).width + X0 * 2);
     svg.setAttribute('viewBox', `0 0 ${w} ${H}`);
-    svg.setAttribute('width', Math.round(w * 1.0));
-    guides.innerHTML = '';
+    svg.setAttribute('width', Math.round(w));
     Object.entries(lines).forEach(([k, y]) => el('line', {
       x1: 0, x2: w, y1: y, y2: y, stroke: k === 'base' ? '#e0b98f' : '#efdcc4', 'stroke-width': k === 'base' ? 1.2 : 0.8,
       'stroke-dasharray': k === 'base' ? '' : '4 4',
-    }, guides));
+    }, svg));
+    const ghost = el('text', { x: X0, y: lines.base, 'font-size': fs, 'font-family': font, fill: '#ece2d2' }, svg);
+    ghost.textContent = text;
+    // each cluster's pen path, moved from its 100-box to its place in the line
+    const s = fs / BOX.fs;
+    const g50 = document.createElement('canvas').getContext('2d');
+    g50.font = `${BOX.fs}px ${font}`;
+    let prefix = '';
+    const starts = el('g', {}, svg);
+    const inkG = el('g', {}, svg);
+    ink = [];
+    for (const c of clusters) {
+      const left = X0 + g.measureText(prefix).width;
+      const w50 = g50.measureText(c).width;
+      for (const st of thaiStrokes(c)) {
+        const pts = st.map(([x, y]) => [left + (x - (50 - w50 / 2)) * s, lines.base + (y - BOX.base) * s]);
+        el('circle', { cx: pts[0][0], cy: pts[0][1], r: 3.2, fill: '#2fa86b', opacity: 0.85 }, starts);
+        ink.push(el('path', { d: toD(pts), fill: 'none', stroke: '#e0473a', 'stroke-width': 4.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, inkG));
+      }
+      prefix += c;
+    }
+    pen = el('circle', { r: 5, fill: '#e0473a', stroke: '#fff', 'stroke-width': 1.5, opacity: 0 }, svg);
   }
   layout();
-  if (document.fonts) document.fonts.ready.then(layout);
+  if (document.fonts) document.fonts.ready.then(() => { if (svg.isConnected) layout(); });
 
-  let timers = [];
-  function prepare() {
-    spans.forEach((s) => {
-      s.style.transition = 'none';
-      s.style.fill = 'transparent'; s.style.stroke = '#e0473a'; s.style.strokeWidth = '1.4';
-      s.style.strokeDasharray = '600'; s.style.strokeDashoffset = '600';
-    });
-  }
   function play(speed = 1) {
-    timers.forEach(clearTimeout); timers = [];
-    layout(); prepare();
-    let tAcc = 150;
-    spans.forEach((s) => {
-      const dur = 900 / speed;
-      timers.push(setTimeout(() => {
-        s.style.transition = `stroke-dashoffset ${dur}ms ease-in-out, fill 500ms ${dur * 0.7}ms`;
-        s.style.strokeDashoffset = '0';
-        s.style.fill = '#2b2118';
-      }, tAcc));
-      tAcc += dur * 0.75;
-    });
-    return tAcc;
+    stopAnim();
+    stopAnim = animatePaths(ink, pen, { speed, unitsPerSec: 110, gap: 160, done: () => ink.forEach((p) => { p.style.transition = 'stroke .5s'; p.style.stroke = '#2b2118'; }) });
+    ink.forEach((p) => { p.style.stroke = '#e0473a'; });
   }
   function showAll() {
-    timers.forEach(clearTimeout); timers = [];
-    spans.forEach((s) => { s.style.transition = 'none'; s.style.fill = '#2b2118'; s.style.strokeDashoffset = '0'; s.style.stroke = 'none'; });
+    stopAnim();
+    ink.forEach((p) => { p.style.transition = 'none'; p.style.strokeDasharray = 'none'; p.style.strokeDashoffset = '0'; p.style.stroke = '#2b2118'; p.setAttribute('opacity', 1); });
+    pen?.setAttribute('opacity', 0);
   }
-  return { play, showAll, stop() { timers.forEach(clearTimeout); }, strokeCount: spans.length };
+  return { play, showAll, stop() { stopAnim(); }, strokeCount: ink.length };
 }
 
 /**
@@ -243,7 +276,9 @@ export function charLesson(svg, ch, script, { onUpdate } = {}) {
   let guideOn = true;
   let anim = [];      // elements animated by play()
   let ghost = null;   // layer hidden by setGuide(false)
-  const stop = () => { timers.forEach(clearTimeout); timers = []; };
+  let pen = null;     // moving pen dot (Thai)
+  let stopPen = () => {};
+  const stop = () => { timers.forEach(clearTimeout); timers = []; stopPen(); pen?.setAttribute('opacity', 0); };
 
   function build() {
     stop();
@@ -273,25 +308,37 @@ export function charLesson(svg, ch, script, { onUpdate } = {}) {
       });
     } else {
       svg.setAttribute('viewBox', '0 0 100 100');
-      const fs = 50; const base = 68;
-      let xh = 26; // x-height in px, measured below when the font is ready
+      const { fs, base } = BOX;
+      let xh = 30; // x-height, measured below when the font is ready
       try {
         const g = document.createElement('canvas').getContext('2d');
         g.font = `${fs}px ${THAI_FONT}`;
         const m = g.measureText('ก');
         if (m.actualBoundingBoxAscent) xh = m.actualBoundingBoxAscent;
       } catch { /* keep the estimate */ }
-      const lines = { top: base - xh - 16, xTop: base - xh, base, bottom: base + 14 };
+      const lines = { top: base - xh - 18, xTop: base - xh, base, bottom: base + 16 };
       Object.entries(lines).forEach(([k, y]) => el('line', {
         x1: 2, x2: 98, y1: y, y2: y, stroke: k === 'base' ? '#e0b98f' : '#efdcc4', 'stroke-width': k === 'base' ? 0.9 : 0.6,
         'stroke-dasharray': k === 'base' ? '' : '2.5 2.5',
       }, svg));
       ghost = el('g', {}, svg);
-      const gt = el('text', { x: 50, y: base, 'text-anchor': 'middle', 'font-size': fs, fill: '#e4d8c6', 'font-family': THAI_FONT }, ghost);
+      const gt = el('text', { x: 50, y: base, 'text-anchor': 'middle', 'font-size': fs, fill: '#ebe1d1', 'font-family': THAI_FONT }, ghost);
       gt.textContent = ch;
-      const at = el('text', { x: 50, y: base, 'text-anchor': 'middle', 'font-size': fs, fill: 'transparent', stroke: '#e0473a', 'stroke-width': 1.1, 'font-family': THAI_FONT, opacity: 0 }, svg);
-      at.textContent = ch;
-      anim.push(at);
+      const strokes = thaiStrokes(ch);
+      // the centre line to trace, and where each stroke starts
+      strokes.forEach((st) => el('path', { d: toD(st), fill: 'none', stroke: '#c9b79d', 'stroke-width': 0.8, 'stroke-dasharray': '1.6 1.8', 'stroke-linecap': 'round' }, ghost));
+      const inkG = el('g', {}, svg);
+      strokes.forEach((st) => anim.push(el('path', { d: toD(st), fill: 'none', stroke: '#e0473a', 'stroke-width': 4.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, inkG)));
+      strokes.forEach((st, i) => {
+        const [x, y] = st[0];
+        el('circle', { cx: x, cy: y, r: 3.4, fill: '#2fa86b' }, ghost);
+        if (strokes.length > 1) {
+          el('circle', { cx: x + 4.2, cy: y - 4.2, r: 3.6, fill: '#fff6ef', opacity: 0.95 }, ghost);
+          const tx = el('text', { x: x + 4.2, y: y - 1.8, 'text-anchor': 'middle', 'font-size': 6.4, fill: '#d13a2e', 'font-weight': 700, 'font-family': 'system-ui,sans-serif' }, ghost);
+          tx.textContent = String(i + 1);
+        }
+      });
+      pen = el('circle', { r: 3.2, fill: '#e0473a', stroke: '#fff', 'stroke-width': 1, opacity: 0 }, svg);
     }
     ghost.style.transition = 'opacity .25s';
     ghost.style.opacity = guideOn ? '1' : '0';
@@ -316,13 +363,10 @@ export function charLesson(svg, ch, script, { onUpdate } = {}) {
       });
       timers.push(setTimeout(() => anim.forEach((p) => { p.style.transition = 'opacity .8s'; p.setAttribute('opacity', 0); }), tAcc + 700));
     } else {
-      const tx = anim[0];
-      tx.style.transition = 'none';
-      tx.style.strokeDasharray = '400'; tx.style.strokeDashoffset = '400'; tx.style.fill = 'transparent';
-      tx.setAttribute('opacity', 1);
-      const dur = 1600 / speed;
-      timers.push(setTimeout(() => { tx.style.transition = `stroke-dashoffset ${dur}ms ease-in-out, fill 500ms ${dur * 0.8}ms`; tx.style.strokeDashoffset = '0'; tx.style.fill = 'rgba(224,71,58,.85)'; }, 60));
-      timers.push(setTimeout(() => { tx.style.transition = 'opacity .8s'; tx.setAttribute('opacity', 0); }, dur + 1300));
+      stopPen = animatePaths(anim, pen, {
+        speed, unitsPerSec: 38, gap: 260,
+        done: () => timers.push(setTimeout(() => anim.forEach((p) => { p.style.transition = 'opacity .8s'; p.setAttribute('opacity', 0); }), 900)),
+      });
     }
   }
 

@@ -675,7 +675,7 @@ export const UI = {
     wayPaper: 'เขียนบนกระดาษ แล้วถ่ายรูป', wayPaperSub: 'กระดาษขาว A4 แผ่นไหนก็ได้ ใช้ปากกาสีเข้ม',
     padGuide: 'ตัวอย่าง', padUndo: 'ย้อน', padEmpty: 'เขียนอย่างน้อย 1 ตัวก่อนนะ', padClose: 'ปิด',
     strokeTip: 'เขียนตามลำดับเลขสีแดง',
-    thaiTip: 'เริ่มเขียนจากหัวกลมของตัวอักษร',
+    thaiTip: 'เริ่มที่จุดสีเขียว (หัวกลม) แล้วลากตามเส้นประ',
     patPlay: 'เล่น', patSlow: 'ช้า', patAll: 'ทั้งหมด',
     // capture
     captureTitle: 'ถ่ายรูปกระดาษ',
@@ -742,7 +742,7 @@ export const UI = {
     wayPaper: '紙に書いて、写真を撮る', wayPaperSub: 'ふつうの白い紙（A4）と濃いペンでOK',
     padGuide: 'お手本', padUndo: 'もどす', padEmpty: '1文字以上書いてください', padClose: '閉じる',
     strokeTip: '赤い数字の順に書きます',
-    thaiTip: 'タイ文字は丸い「頭」から書き始めます',
+    thaiTip: '緑の点（丸い「頭」）から、点線にそって書きます',
     patPlay: '再生', patSlow: 'ゆっくり', patAll: '全体',
     captureTitle: '紙を撮影',
     captureSub: '白い紙に濃いペンで大きく書いて、真上から撮ります',
