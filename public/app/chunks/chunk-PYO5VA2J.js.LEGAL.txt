@@ -54,6 +54,14 @@ lucide-react/dist/esm/createLucideIcon.js:
    * See the LICENSE file in the root directory of this source tree.
    */
 
+lucide-react/dist/esm/icons/book-open-text.js:
+  /**
+   * @license lucide-react v0.468.0 - ISC
+   *
+   * This source code is licensed under the ISC license.
+   * See the LICENSE file in the root directory of this source tree.
+   */
+
 lucide-react/dist/esm/icons/camera.js:
   /**
    * @license lucide-react v0.468.0 - ISC
@@ -110,14 +118,6 @@ lucide-react/dist/esm/icons/eye.js:
    * See the LICENSE file in the root directory of this source tree.
    */
 
-lucide-react/dist/esm/icons/feather.js:
-  /**
-   * @license lucide-react v0.468.0 - ISC
-   *
-   * This source code is licensed under the ISC license.
-   * See the LICENSE file in the root directory of this source tree.
-   */
-
 lucide-react/dist/esm/icons/file-audio.js:
   /**
    * @license lucide-react v0.468.0 - ISC
@@ -127,6 +127,14 @@ lucide-react/dist/esm/icons/file-audio.js:
    */
 
 lucide-react/dist/esm/icons/file-text.js:
+  /**
+   * @license lucide-react v0.468.0 - ISC
+   *
+   * This source code is licensed under the ISC license.
+   * See the LICENSE file in the root directory of this source tree.
+   */
+
+lucide-react/dist/esm/icons/flame.js:
   /**
    * @license lucide-react v0.468.0 - ISC
    *
@@ -270,6 +278,14 @@ lucide-react/dist/esm/icons/sun.js:
    * See the LICENSE file in the root directory of this source tree.
    */
 
+lucide-react/dist/esm/icons/tag.js:
+  /**
+   * @license lucide-react v0.468.0 - ISC
+   *
+   * This source code is licensed under the ISC license.
+   * See the LICENSE file in the root directory of this source tree.
+   */
+
 lucide-react/dist/esm/icons/trash-2.js:
   /**
    * @license lucide-react v0.468.0 - ISC
@@ -311,6 +327,46 @@ lucide-react/dist/esm/icons/volume-x.js:
    */
 
 lucide-react/dist/esm/icons/waves.js:
+  /**
+   * @license lucide-react v0.468.0 - ISC
+   *
+   * This source code is licensed under the ISC license.
+   * See the LICENSE file in the root directory of this source tree.
+   */
+
+lucide-react/dist/esm/icons/book-open.js:
+  /**
+   * @license lucide-react v0.468.0 - ISC
+   *
+   * This source code is licensed under the ISC license.
+   * See the LICENSE file in the root directory of this source tree.
+   */
+
+lucide-react/dist/esm/icons/flask-conical.js:
+  /**
+   * @license lucide-react v0.468.0 - ISC
+   *
+   * This source code is licensed under the ISC license.
+   * See the LICENSE file in the root directory of this source tree.
+   */
+
+lucide-react/dist/esm/icons/heart-pulse.js:
+  /**
+   * @license lucide-react v0.468.0 - ISC
+   *
+   * This source code is licensed under the ISC license.
+   * See the LICENSE file in the root directory of this source tree.
+   */
+
+lucide-react/dist/esm/icons/smile.js:
+  /**
+   * @license lucide-react v0.468.0 - ISC
+   *
+   * This source code is licensed under the ISC license.
+   * See the LICENSE file in the root directory of this source tree.
+   */
+
+lucide-react/dist/esm/icons/trophy.js:
   /**
    * @license lucide-react v0.468.0 - ISC
    *

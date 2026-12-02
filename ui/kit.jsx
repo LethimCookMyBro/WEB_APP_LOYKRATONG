@@ -13,6 +13,18 @@ import { useToast, ToastViewport } from '@astryxdesign/core/Toast';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 
 export function Root({ children }) {
+  // pointer spotlight for .lk-spot cards (sets --mx/--my on the card under the pointer)
+  useEffect(() => {
+    const on = (e) => {
+      const el = e.target?.closest?.('.lk-spot');
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', `${e.clientX - r.left}px`);
+      el.style.setProperty('--my', `${e.clientY - r.top}px`);
+    };
+    window.addEventListener('pointermove', on, { passive: true });
+    return () => window.removeEventListener('pointermove', on);
+  }, []);
   return (
     <Theme theme={neutralTheme} mode="dark">
       <ToastViewport position="topEnd" maxVisible={2} inset={{ top: 64 }}>

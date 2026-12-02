@@ -10,7 +10,6 @@ import { TextArea } from '@astryxdesign/core/TextArea';
 import { Card } from '@astryxdesign/core/Card';
 import { ClickableCard } from '@astryxdesign/core/ClickableCard';
 import { BottomSheet } from '@astryxdesign/core/BottomSheet';
-import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Spinner } from '@astryxdesign/core/Spinner';
@@ -22,10 +21,12 @@ import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Icon } from '@astryxdesign/core/Icon';
 import {
   Camera, ImageUp, PenLine, FileText, Volume2, Pencil, ChevronRight, ChevronLeft, Lock, Sparkles,
-  RotateCcw, Check, Lightbulb, Smartphone, Sun, ScanLine, Feather,
+  RotateCcw, Check, Lightbulb, Smartphone, Sun, ScanLine,
 } from 'lucide-react';
 
 import { Root, toast, vibrate, Mount, LotusLogo, Scene } from './kit.jsx';
+import { WishTile, IconTile, FlagTH, FlagJP, LotusIcon } from './icons.jsx';
+import { Krathong3D } from './Krathong3D.jsx';
 import {
   WISHES, getWish, UI, LANGUAGE_MODES, japaneseNameToThai, thaiNameToKatakana, katakanaReading,
 } from '../public/js/language-data.js';
@@ -126,7 +127,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (justOpened && step !== 'send') toast(`✨ ${t('unlocked')}`);
+    if (justOpened && step !== 'send') toast(t('unlocked'));
   }, [justOpened]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ctx = { state, update, t, go, targetScript, online, ceremony, justOpened };
@@ -147,10 +148,13 @@ function App() {
         </span>
       </header>
       {idx >= 0 && (
-        <div className="lk-progress">
-          <ProgressBar label={t(['stepName', 'stepWish', 'stepWrite', 'stepCapture', 'stepSend'][idx])} value={idx + 1} max={5} isLabelHidden />
+        <div className="lk-progress" role="progressbar" aria-valuemin={1} aria-valuemax={5} aria-valuenow={idx + 1}
+          aria-label={t(['stepName', 'stepWish', 'stepWrite', 'stepCapture', 'stepSend'][idx])}>
+          <div className="lk-steps">
+            {STEPS.map((s, i) => <span key={s} className={`lk-step ${i < idx ? 'done' : ''} ${i === idx ? 'now' : ''}`} />)}
+          </div>
           <HStack gap={1} align="center" className="lk-progress-label">
-            <Badge variant="neutral" label={`${idx + 1}/5`} />
+            <span className="lk-stepno">{idx + 1}<small>/5</small></span>
             <Text type="supporting" color="secondary">{t(['stepName', 'stepWish', 'stepWrite', 'stepCapture', 'stepSend'][idx])}</Text>
           </HStack>
         </div>
@@ -169,13 +173,14 @@ function App() {
 
 /* ---------- bottom action bar ---------- */
 function ActionBar({ onBack, backLabel, primary }) {
+  const end = primary?.icon || <Icon icon={ChevronRight} />;
   return (
     <div className="lk-actionbar">
       <div className="lk-actionbar-inner">
         {onBack && <IconButton label={backLabel} icon={<ChevronLeft size={22} />} size="lg" variant="secondary" onClick={onBack} />}
         {primary && (
           <Button label={primary.label} variant="primary" size="lg" width="100%" isDisabled={primary.disabled} onClick={primary.onClick}
-            endContent={<Icon icon={ChevronRight} />} />
+            endContent={end} />
         )}
       </div>
     </div>
@@ -192,19 +197,6 @@ const StepHead = ({ title, sub }) => (
 /* ------------------------------------------------------------------ */
 /* Welcome                                                             */
 /* ------------------------------------------------------------------ */
-const ART_KRATHONG = (
-  <svg viewBox="0 0 120 90" aria-hidden="true" className="lk-hero-art">
-    <defs>
-      <linearGradient id="ak" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#ffd0dc" /><stop offset="1" stopColor="#ff7d9f" /></linearGradient>
-      <radialGradient id="af"><stop offset="0" stopColor="#fff6d0" /><stop offset=".5" stopColor="#ffc35c" stopOpacity=".7" /><stop offset="1" stopColor="#ff9a3c" stopOpacity="0" /></radialGradient>
-    </defs>
-    <ellipse cx="60" cy="80" rx="46" ry="6" fill="#ffc35c" opacity=".18" />
-    <circle cx="60" cy="26" r="16" fill="url(#af)" /><path d="M60 13c3 5 4 9 0 15c-4-6-3-10 0-15z" fill="#fff4c9" /><rect x="58" y="27" width="4" height="22" rx="1.5" fill="#fff8ec" />
-    <path d="M14 66c14 6 78 6 92 0c-5 11-25 16-46 16S19 77 14 66z" fill="#3b9a5a" />
-    {[-36, -18, 0, 18, 36].map((dx) => <path key={dx} d={`M${60 + dx} 44c8 8 9 16 5 24h-10c-4-8-3-16 5-24z`} fill="url(#ak)" />)}
-  </svg>
-);
-
 function Welcome({ state, update, go, resume, t }) {
   const pick = (mode, lang) => {
     audio.init();
@@ -214,8 +206,8 @@ function Welcome({ state, update, go, resume, t }) {
   return (
     <VStack gap={5} className="lk-welcome">
       <VStack gap={1} align="center">
-        <div className="lk-hero">{ART_KRATHONG}</div>
-        <Heading level={1} type="display-2" justify="center">ลอยกระทง 3 มิติ</Heading>
+        <Krathong3D size={250} className="lk-hero-3d" />
+        <Heading level={1} type="display-2" justify="center" className="lk-shiny">ลอยกระทง 3 มิติ</Heading>
         <Text size="lg" color="accent" justify="center" display="block">3Dロイクラトン</Text>
         <Text color="secondary" justify="center" display="block">แลกเปลี่ยนภาษาไทย–ญี่ปุ่น · タイ語と日本語の交流</Text>
       </VStack>
@@ -228,11 +220,11 @@ function Welcome({ state, update, go, resume, t }) {
             </HStack>
           )} />
       )}
-      <VStack gap={3}>
+      <VStack gap={3} className="lk-stagger">
         <Text type="label" color="secondary" justify="center" display="block">เลือกภาษาของคุณ · 言語を選ぶ</Text>
-        <ClickableCard label="ภาษาไทย — ฝึกเขียนภาษาญี่ปุ่น" onClick={() => pick('TH_TO_JP', 'th')} elevation="low" padding={4}>
+        <ClickableCard label="ภาษาไทย — ฝึกเขียนภาษาญี่ปุ่น" onClick={() => pick('TH_TO_JP', 'th')} elevation="low" padding={4} className="lk-spot">
           <HStack gap={3} align="center">
-            <span className="lk-flag" aria-hidden="true">🇹🇭</span>
+            <span className="lk-flag"><FlagTH size={26} /></span>
             <VStack gap={0.5} className="lk-grow">
               <Text weight="semibold" size="xl">ภาษาไทย</Text>
               <Text color="secondary">ฝึกเขียนภาษาญี่ปุ่น</Text>
@@ -240,9 +232,9 @@ function Welcome({ state, update, go, resume, t }) {
             <Icon icon={ChevronRight} color="accent" />
           </HStack>
         </ClickableCard>
-        <ClickableCard label="日本語 — タイ語を書いてみる" onClick={() => pick('JP_TO_TH', 'ja')} elevation="low" padding={4}>
+        <ClickableCard label="日本語 — タイ語を書いてみる" onClick={() => pick('JP_TO_TH', 'ja')} elevation="low" padding={4} className="lk-spot">
           <HStack gap={3} align="center">
-            <span className="lk-flag" aria-hidden="true">🇯🇵</span>
+            <span className="lk-flag"><FlagJP size={26} /></span>
             <VStack gap={0.5} className="lk-grow">
               <Text weight="semibold" size="xl">日本語</Text>
               <Text color="secondary">タイ語を書いてみる</Text>
@@ -302,7 +294,7 @@ function NameStep({ state, update, t, go, targetScript }) {
                   variant={editing ? 'primary' : 'secondary'} onClick={() => setEditing((e) => !e)} />
               </HStack>
               <div className="lk-divider" />
-              <Text type="label" color="accent">✍️ {t('practice')}</Text>
+              <HStack gap={1} align="center"><Icon icon={PenLine} color="accent" size="sm" /><Text type="label" color="accent">{t('practice')}</Text></HStack>
               <Mount className="lk-pattern" deps={[state.nameOut, targetScript]}
                 render={(el) => { const c = renderPattern(el, { text: state.nameOut, script: targetScript, labels: patternLabels(t) }); return () => c?.stop?.(); }} />
             </VStack>
@@ -334,14 +326,14 @@ function WishStep({ state, update, t, go, targetScript }) {
     <>
       <VStack gap={4}>
         <StepHead title={t('wishTitle')} sub={t('wishSub')} />
-        <VStack gap={2}>
+        <VStack gap={2} className="lk-stagger">
           {WISHES.map((w) => {
             const x = wishTexts(w, state, targetScript, t);
             const on = state.wishId === w.id;
             return (
-              <ClickableCard key={w.id} label={x.target} onClick={() => setLesson(w)} padding={3} className={on ? 'lk-selected' : ''}>
+              <ClickableCard key={w.id} label={x.target} onClick={() => setLesson(w)} padding={3} className={`lk-spot ${on ? 'lk-selected' : ''}`}>
                 <HStack gap={3} align="center">
-                  <span className="lk-emoji" aria-hidden="true">{w.icon}</span>
+                  <WishTile id={w.id} size={50} />
                   <VStack gap={0.5} className="lk-grow">
                     <span className={`lk-wish-target ${x.script}`}>{x.target}</span>
                     <Text type="supporting" color="secondary">{x.native}</Text>
@@ -352,9 +344,9 @@ function WishStep({ state, update, t, go, targetScript }) {
             );
           })}
           <ClickableCard label={t('customCardHint')} onClick={() => setCustomOpen(true)} padding={3}
-            className={`lk-custom ${state.wishId === 'custom' ? 'lk-selected' : ''}`}>
+            className={`lk-spot lk-custom ${state.wishId === 'custom' ? 'lk-selected' : ''}`}>
             <HStack gap={3} align="center">
-              <span className="lk-emoji" aria-hidden="true"><Feather size={20} /></span>
+              <WishTile id="custom" size={50} />
               <VStack gap={0.5} className="lk-grow">
                 <span className={`lk-wish-target ${state.wishId === 'custom' ? scriptOf(state.customWish) : ''}`}>
                   {state.wishId === 'custom' && state.customWish ? state.customWish : t('customCardHint')}
@@ -389,7 +381,8 @@ export function WishLessonSheet({ wish, onClose, onChoose, state, t, targetScrip
       label={x.target} height="tall" padding={5}>
       {isOpen && (
         <VStack gap={3} align="center" className="lk-lesson">
-          <Badge variant="yellow" label={`${w.icon} ${x.cat}`} />
+          <WishTile id={w.id} size={64} />
+          <Badge variant="yellow" label={x.cat} />
           <div className={`lk-lesson-target ${x.script}`}>{x.target}</div>
           {x.kana && <Text color="accent" size="lg">{x.kana}</Text>}
           <Text color="accent"><i>{x.reading}</i></Text>
@@ -486,20 +479,20 @@ function WriteStep(ctx) {
           <Button label={`${t('howToWrite')} · ${t('writeYourWish')}`} size="sm" icon={<Icon icon={PenLine} />} onClick={() => setWishLesson(true)} />
         </HStack>
         <VStack gap={2}>
-          <ClickableCard label={t('wayScreen')} onClick={openPad} padding={4} elevation="low" className="lk-way lk-way-rec">
+          <ClickableCard label={t('wayScreen')} onClick={openPad} padding={4} elevation="low" className="lk-spot lk-way lk-way-rec">
             <HStack gap={3} align="center">
-              <span className="lk-way-ico"><Smartphone size={24} /></span>
+              <IconTile icon={Smartphone} tone="gold" size={54} />
               <VStack gap={0.5} className="lk-grow">
-                <span><Badge variant="yellow" label={`★ ${t('recommended')}`} /></span>
+                <span><Badge variant="yellow" icon={<Icon icon={Sparkles} size="sm" />} label={t('recommended')} /></span>
                 <Text weight="semibold" size="lg">{t('wayScreen')}</Text>
                 <Text type="supporting" color="secondary">{t('wayScreenSub')}</Text>
               </VStack>
               <Icon icon={ChevronRight} color="accent" />
             </HStack>
           </ClickableCard>
-          <ClickableCard label={t('wayPaper')} onClick={() => go('capture')} padding={4} className="lk-way">
+          <ClickableCard label={t('wayPaper')} onClick={() => go('capture')} padding={4} className="lk-spot lk-way">
             <HStack gap={3} align="center">
-              <span className="lk-way-ico"><FileText size={24} /></span>
+              <IconTile icon={FileText} tone="sky" size={54} />
               <VStack gap={0.5} className="lk-grow">
                 <Text weight="semibold" size="lg">{t('wayPaper')}</Text>
                 <Text type="supporting" color="secondary">{t('wayPaperSub')}</Text>
@@ -572,9 +565,11 @@ function CaptureStep(ctx) {
       {c ? (
         <VStack gap={4}>
           <StepHead title={t('resultTitle')} />
-          <Card elevation="low" padding={3}>
-            <div className="lk-extract"><img alt="" src={c.dataURL} /></div>
-          </Card>
+          <div className="lk-preview">
+            <div className="lk-preview-card"><img alt="" src={c.dataURL} /></div>
+            <div className="lk-preview-stem" />
+            <Krathong3D colors={c.colors} size={250} spin={0.5} />
+          </div>
           {c.inkRatio !== undefined && c.inkRatio < 0.002 && <Banner status="warning" title={t('faintInk')} collapsible={false} />}
           <VStack gap={2}>
             <Text type="label" color="accent">{t('paletteHint')}</Text>
@@ -612,7 +607,7 @@ function CaptureStep(ctx) {
       )}
       {hiddenFile}
       <ActionBar onBack={() => go('write')} backLabel={t('back')}
-        primary={{ label: `🪷 ${t('sendTitle')}`, disabled: !c, onClick: () => go('send') }} />
+        primary={{ label: t('sendTitle'), disabled: !c, onClick: () => go('send'), icon: <LotusIcon size={20} /> }} />
     </>
   );
 }
@@ -678,7 +673,7 @@ function SendView({ state, update, t, go, ceremony, justOpened, online }) {
         const fs = await createFloatScene(canvasRef.current, {
           colors: c.colors, signImage: img, locked: !ceremonyRef.current.opened, opened: ceremonyRef.current.opened,
           gestureElement: viewRef.current, labelContainer: viewRef.current, signName: state.nameOut,
-          onLockedAttempt: () => { toast(`🔒 ${t('waiting')}`); vibrate(40); },
+          onLockedAttempt: () => { toast(t('waiting')); vibrate(40); },
           onLaunch: () => { setPhase('flying'); audio.swoosh(); vibrate(25); },
           onExit: () => sendRef.current(),
         });
@@ -698,7 +693,7 @@ function SendView({ state, update, t, go, ceremony, justOpened, online }) {
     if (!justOpened || !sceneRef.current) return;
     setBurst(Date.now());
     sceneRef.current.celebrate();
-    toast(`✨ ${t('unlocked')}`);
+    toast(t('unlocked'));
     vibrate([30, 60, 30]);
     audio.chime();
   }, [justOpened]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -709,7 +704,7 @@ function SendView({ state, update, t, go, ceremony, justOpened, online }) {
     bottom = (
       <Card elevation="high" padding={5} className="lk-sent">
         <VStack gap={2} align="center">
-          <span className="lk-sent-ico">🪷</span>
+          <span className="lk-sent-ico"><LotusIcon size={46} /></span>
           <Heading level={2} justify="center">{t('sent')}</Heading>
           <Text color="secondary" justify="center" display="block">{t('sentSub')}</Text>
           <VStack gap={2} width="100%">
@@ -746,7 +741,7 @@ function SendView({ state, update, t, go, ceremony, justOpened, online }) {
       <div className="float-ui">
         <div className="float-top">
           <Button label={t('edit')} size="sm" variant="secondary" icon={<Icon icon={ChevronLeft} />} onClick={() => go('capture')} />
-          <span className="lk-chip"><StatusDot variant={online ? 'success' : 'error'} /> 🪷 {t('sendTitle')}</span>
+          <span className="lk-chip"><StatusDot variant={online ? 'success' : 'error'} /> <LotusIcon size={16} /> {t('sendTitle')}</span>
         </div>
         {scene === 'none' && (
           <VStack gap={3} align="center" className="lk-nowebgl">

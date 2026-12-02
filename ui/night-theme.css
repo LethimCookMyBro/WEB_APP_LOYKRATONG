@@ -47,8 +47,8 @@
   --color-shadow: rgba(0, 0, 0, 0.45);
 
   /* type: Latin in Figtree, Thai and Japanese in Noto */
-  --font-family-body: 'Figtree', 'Noto Sans Thai', 'Noto Sans JP', system-ui, sans-serif;
-  --font-family-heading: 'Figtree', 'Mitr', 'Noto Sans JP', system-ui, sans-serif;
+  --font-family-body: 'Figtree', 'Anuphan', 'Noto Sans Thai', 'Noto Sans JP', system-ui, sans-serif;
+  --font-family-heading: 'Figtree', 'Anuphan', 'Noto Sans JP', system-ui, sans-serif;
 
   /* rounder, friendlier shapes */
   --radius-element: 14px;
@@ -58,6 +58,6 @@
 
 /* Thai participants: Thai first; Japanese participants: Japanese first */
 [data-astryx-theme][lang='ja'], [lang='ja'] [data-astryx-theme] {
-  --font-family-body: 'Figtree', 'Noto Sans JP', 'Noto Sans Thai', system-ui, sans-serif;
-  --font-family-heading: 'Figtree', 'Noto Sans JP', 'Mitr', system-ui, sans-serif;
+  --font-family-body: 'Figtree', 'Noto Sans JP', 'Anuphan', 'Noto Sans Thai', system-ui, sans-serif;
+  --font-family-heading: 'Figtree', 'Noto Sans JP', 'Anuphan', system-ui, sans-serif;
 }

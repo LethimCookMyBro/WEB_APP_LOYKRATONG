@@ -22,10 +22,11 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Icon } from '@astryxdesign/core/Icon';
 import {
   Camera, ImageUp, Sparkles, MonitorPlay, QrCode, Volume2, VolumeX, Music, Upload, Trash2, RotateCcw,
-  Eye, EyeOff, Link2, FileAudio, Lock, CheckCircle2, Users, Monitor, Waves, Flower2, LogIn,
+  Eye, EyeOff, Link2, FileAudio, Lock, CheckCircle2, Users, Monitor, Waves, Flower2, LogIn, Flame, BookOpenText, Tag, PenLine,
 } from 'lucide-react';
 
 import { Root, toast, vibrate, LotusLogo, Scene } from './kit.jsx';
+import { IconTile, WishTile } from './icons.jsx';
 import { WISHES, getWish } from '../public/js/language-data.js';
 import { startCamera, captureFromFile } from '../public/js/capture-ui.js';
 
@@ -201,7 +202,7 @@ function CeremonyCard({ ceremony }) {
     const { hostK: k, sign: s } = live.current;
     socket.timeout(10000).emit('start_ceremony', { krathong: { id: `host_${Date.now()}`, colors: k.colors, handwritingImageBase64: k.dataURL, displayName: s.trim() || 'ลอยกระทง' } }, (err, res) => {
       if (err || !res?.ok) { toast(res?.error === 'already_open' ? 'พิธีเปิดไปแล้ว' : 'เริ่มพิธีไม่สำเร็จ', 'err'); refresh(); return; }
-      toast('✨ เริ่มพิธีเปิดแล้ว! มือถือผู้เข้าร่วมจะปลดล็อกในไม่กี่วินาที');
+      toast('เริ่มพิธีเปิดแล้ว มือถือผู้เข้าร่วมจะปลดล็อกในไม่กี่วินาที');
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const refresh = useCallback(async () => {
@@ -252,7 +253,7 @@ function CeremonyCard({ ceremony }) {
       <VStack gap={3}>
         <VStack gap={0.5}>
           <Text type="label" color="accent">OPENING CEREMONY</Text>
-          <Heading level={2}>🪔 กระทงปฐมฤกษ์</Heading>
+          <HStack gap={2} align="center"><IconTile icon={Flame} tone="gold" size={40} /><Heading level={2}>กระทงปฐมฤกษ์</Heading></HStack>
           <Text type="supporting" color="secondary">ถ่ายกระดาษที่พิธีกรเขียนข้อความเปิดงาน หรือใช้กระทงสีทองพร้อมข้อความ แล้ว <b>ปัดขึ้น</b> บนจอด้านล่างเพื่อเปิดงาน — มือถือของผู้เข้าร่วมจะปลดล็อกพร้อมคลื่นแสงสีทองบนจอใหญ่</Text>
         </VStack>
         <HStack gap={2} wrap="wrap">
@@ -266,7 +267,7 @@ function CeremonyCard({ ceremony }) {
         <div className="ceremony-pad hk-pad" ref={padRef}>
           {!noGL && <canvas ref={canvasRef} />}
           <div className="pad-ui">
-            {noGL && !busy && <Button label="🪔 เริ่มพิธีเปิด" variant="primary" size="lg" onClick={start} />}
+            {noGL && !busy && <Button label="เริ่มพิธีเปิด" variant="primary" size="lg" icon={<Icon icon={Flame} />} onClick={start} />}
             {busy ? (
               <div className="lk-pill">{ceremony.opened ? <><Icon icon={CheckCircle2} color="success" /><Text>พิธีเปิดแล้ว — กด “รีเซ็ตพิธี” หากต้องการซ้อมใหม่</Text></> : <><Spinner /><Text>กำลังเปิดพิธีบนจอใหญ่…</Text></>}</div>
             ) : !noGL && (
@@ -290,7 +291,7 @@ function LessonCard({ lessonOn, setLesson }) {
       <VStack gap={3}>
         <VStack gap={0.5}>
           <Text type="label" color="accent">LANGUAGE LESSON</Text>
-          <Heading level={2}>📖 สอนคำอวยพรบนจอใหญ่</Heading>
+          <HStack gap={2} align="center"><IconTile icon={BookOpenText} tone="sky" size={40} /><Heading level={2}>สอนคำอวยพรบนจอใหญ่</Heading></HStack>
           <Text type="supporting" color="secondary">แตะเพื่อแสดงคำอวยพรภาษาไทย–ญี่ปุ่นพร้อมคำอ่านบนโปรเจกเตอร์ ใช้สอนการออกเสียงก่อนให้ทุกคนเลือกคำ</Text>
         </VStack>
         <VStack gap={2}>
@@ -298,7 +299,7 @@ function LessonCard({ lessonOn, setLesson }) {
             const on = lessonOn === w.id;
             return (
               <div key={w.id} className={`hk-lesson ${on ? 'on' : ''}`}>
-                <span className="lk-emoji" aria-hidden="true">{w.icon}</span>
+                <WishTile id={w.id} size={44} />
                 <VStack gap={0} className="lk-grow">
                   <span className="lk-wish-target th hk-small">{w.th}</span>
                   <Text type="supporting" color="secondary">{w.ja}</Text>
@@ -364,7 +365,7 @@ function StageCard({ boot }) {
       <VStack gap={4}>
         <VStack gap={0.5}>
           <Text type="label" color="accent">STAGE SCREEN</Text>
-          <Heading level={2}>🖥️ จอใหญ่</Heading>
+          <HStack gap={2} align="center"><IconTile icon={Monitor} tone="violet" size={40} /><Heading level={2}>จอใหญ่</Heading></HStack>
         </VStack>
         <HStack gap={2} wrap="wrap">
           <Button label="QR ใหญ่" icon={<Icon icon={QrCode} />} onClick={() => ctl('qr_big')} />
@@ -388,7 +389,7 @@ function StageCard({ boot }) {
         </VStack>
         <div className="lk-divider" />
         <VStack gap={2}>
-          <Text weight="semibold">🏷️ ป้ายชื่อบนกระทง</Text>
+          <HStack gap={1} align="center"><Icon icon={Tag} color="accent" /><Text weight="semibold">ป้ายชื่อบนกระทง</Text></HStack>
           <SegmentedControl label="ป้ายชื่อบนกระทง" value={labels} onChange={(v) => { setLabels(v); ctl(v); }} layout="fill">
             <SegmentedControlItem value="labels_all" label="อัตโนมัติ (แนะนำ)" />
             <SegmentedControlItem value="labels_near" label="เฉพาะลำใกล้ ๆ" />
@@ -419,7 +420,7 @@ function ModItem({ k, removed, onRemove }) {
       <div className="hk-thumb">{k.handwritingImageBase64 ? <img alt="" src={k.handwritingImageBase64} /> : <Flower2 size={22} />}</div>
       <VStack gap={0.5} className="lk-grow">
         <Text weight="semibold" maxLines={1}>{k.displayName || '(ไม่มีชื่อ)'}</Text>
-        <Text type="supporting" color="secondary" maxLines={1}>{time} · {wish ? wish.th : (k.customWish ? `✍️ ${k.customWish}` : '')}</Text>
+        <Text type="supporting" color="secondary" maxLines={1}>{time} · {wish ? wish.th : (k.customWish || '')}</Text>
         <HStack gap={0.5}>{Object.values(k.colors || {}).map((c, i) => <i key={i} className="hk-dot" style={{ background: c }} />)}</HStack>
       </VStack>
       {k.isHost ? <Badge variant="yellow" label="พิธีกร" />
