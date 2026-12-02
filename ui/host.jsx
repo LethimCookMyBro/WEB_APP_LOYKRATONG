@@ -25,7 +25,7 @@ import {
   Eye, EyeOff, Link2, FileAudio, Lock, CheckCircle2, Users, Monitor, Waves, Flower2, LogIn,
 } from 'lucide-react';
 
-import { Root, toast, vibrate, LotusLogo } from './kit.jsx';
+import { Root, toast, vibrate, LotusLogo, Scene } from './kit.jsx';
 import { WISHES, getWish } from '../public/js/language-data.js';
 import { startCamera, captureFromFile } from '../public/js/capture-ui.js';
 
@@ -428,4 +428,4 @@ function ModItem({ k, removed, onRemove }) {
   );
 }
 
-createRoot(document.getElementById('app')).render(<Root><Host /></Root>);
+createRoot(document.getElementById('app')).render(<Root><Scene /><Host /></Root>);

@@ -58,3 +58,29 @@ export function Mount({ render, deps = [], className }) {
 }
 
 export const LotusLogo = ({ size = 28 }) => <img src="/assets/lotus.svg" alt="" width={size} height={size} className="lk-logo" />;
+
+/* The night river behind every page: sky, stars, moon, rising lanterns, and
+   water with floating candle lights. Pure CSS animation (transform/opacity
+   only), so it stays cheap on phones. */
+const LANTERNS = [
+  { l: '8%', d: '-2s', s: 0.9, t: '19s' }, { l: '19%', d: '-11s', s: 0.6, t: '24s' }, { l: '31%', d: '-6s', s: 0.75, t: '21s' },
+  { l: '68%', d: '-14s', s: 0.7, t: '23s' }, { l: '79%', d: '-4s', s: 1, t: '18s' }, { l: '91%', d: '-9s', s: 0.65, t: '26s' },
+];
+const LIGHTS = [
+  { l: '6%', b: '9%', d: '-1s' }, { l: '17%', b: '15%', d: '-3s' }, { l: '29%', b: '6%', d: '-2s' }, { l: '43%', b: '12%', d: '-4s' },
+  { l: '58%', b: '7%', d: '-1.5s' }, { l: '71%', b: '14%', d: '-3.5s' }, { l: '84%', b: '8%', d: '-2.5s' }, { l: '94%', b: '17%', d: '-0.5s' },
+];
+export function Scene() {
+  return (
+    <div className="lk-scene" aria-hidden="true">
+      <div className="lk-stars" />
+      <div className="lk-stars lk-stars-2" />
+      <div className="lk-moon" />
+      {LANTERNS.map((x, i) => <span key={i} className="lk-lantern" style={{ left: x.l, animationDelay: x.d, animationDuration: x.t, '--s': x.s }} />)}
+      <div className="lk-water">
+        <div className="lk-moonpath" />
+        {LIGHTS.map((x, i) => <span key={i} className="lk-light" style={{ left: x.l, bottom: x.b, animationDelay: x.d }} />)}
+      </div>
+    </div>
+  );
+}

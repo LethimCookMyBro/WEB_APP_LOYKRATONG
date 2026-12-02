@@ -25,7 +25,7 @@ import {
   RotateCcw, Check, Lightbulb, Smartphone, Sun, ScanLine, Feather,
 } from 'lucide-react';
 
-import { Root, toast, vibrate, Mount, LotusLogo } from './kit.jsx';
+import { Root, toast, vibrate, Mount, LotusLogo, Scene } from './kit.jsx';
 import {
   WISHES, getWish, UI, LANGUAGE_MODES, japaneseNameToThai, thaiNameToKatakana, katakanaReading,
 } from '../public/js/language-data.js';
@@ -134,8 +134,9 @@ function App() {
 
   if (step === 'send') return <SendView {...ctx} />;
   return (
+    <>
+    <Scene />
     <div className="lk-app">
-      <div className="sky-bg" aria-hidden="true"><div className="moon" /></div>
       <header className="lk-top">
         <HStack gap={2} align="center">
           <LotusLogo />
@@ -162,6 +163,7 @@ function App() {
         {step === 'capture' && <CaptureStep {...ctx} />}
       </main>
     </div>
+    </>
   );
 }
 
