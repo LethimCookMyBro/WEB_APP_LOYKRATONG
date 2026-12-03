@@ -14,6 +14,7 @@ import { audio } from './audio.js';
 import { assetFlags } from './assets.js';
 import { svgIcon, svgMark } from './icons.js';
 import { createRiverside } from './riverside.js';
+import { createLandingFx } from './landing-fx.js';
 
 const params = new URLSearchParams(location.search);
 const MAX_KRATHONGS = Number(params.get('max')) || 300;
@@ -159,6 +160,10 @@ const fleet = createFleet(scene, MAX_KRATHONGS + 5, { envMap });
 const signs = new SignLayer(document.body, camera, { refDistance: 30, minScale: 0.7, maxScale: 1.05, nearCount: 12, minTop: 0.3 });
 const floating = [];
 let count = 0;
+const landingFx = createLandingFx({
+  scene, water, renderer, reducedMotion,
+  bankAt(u, side, inset) { const { p, n } = frameAt(u); const off = halfWidth(u) + inset; return { x: p.x + n.x * off * side, z: p.z + n.z * off * side }; },
+});
 
 
 /**
@@ -210,12 +215,16 @@ function spawnKrathong(data, opt = {}) {
   });
   f.u = loopU(f, performance.now());
   const p = loopAt(f.u);
-  f.x = p.x; f.z = p.z;
+  // the lane offset updateKrathongs applies, so ripples and light start under the krathong, not mid-river
+  f.x = p.x - p.tz * f.lane; f.z = p.z + p.tx * f.lane;
   if (opt.entry) {
     if (document.hidden) f.entry = 1;
-    else if (!reducedMotion) {
-      water.splash(p.x, p.z, { radius: 3.4, life: 2.8, strength: 1, wavelength: 0.34 });
-      water.splash(p.x, p.z, { radius: 6, life: 3.8, delay: 0.45, strength: 0.55, wavelength: 0.46 });
+    else {
+      if (!reducedMotion) {
+        water.splash(f.x, f.z, { radius: 3.4, life: 2.8, strength: 1, wavelength: 0.34 });
+        water.splash(f.x, f.z, { radius: 6, life: 3.8, delay: 0.45, strength: 0.55, wavelength: 0.46 });
+      }
+      if (!opt.ceremony) landingFx.land(f, hash01(id, 7));
     }
     audio.chime();
   }
@@ -395,6 +404,7 @@ function openCeremony(hostData) {
   $('#waiting').style.opacity = '0';
   const f = spawnKrathong({ ...hostData, isHost: true }, { entry: true, ceremony: true });
   if (f) { pushAt = clock.elapsedTime; hostAt.set(f.x, 0, f.z); }
+  landingFx.open(f, hash01(String(hostData.id), 7), 5.6);
   setTimeout(() => {
     const pos = f ? { x: f.x, z: f.z } : { x: 0, z: -12 };
     f?.model?.flash();
@@ -557,6 +567,7 @@ function frame() {
   farLights.update(t);
   aimCamera(t, dt);
   updateKrathongs(t, dt);
+  landingFx.update(t, dt, lampLights);
   env.render();
   governor.tick(dt);
 }
