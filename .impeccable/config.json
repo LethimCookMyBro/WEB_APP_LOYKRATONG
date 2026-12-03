@@ -1,0 +1,29 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "mincho\",serif",
+        "createdAt": "2026-12-03T00:48:30.214Z",
+        "reason": "Claude triage: Shippori Mincho is the documented Japanese display face (DESIGN.md typography tokens and line 195); the value is a fragment of the font shorthand 'Shippori Mincho', serif"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "cascadia mono",
+        "createdAt": "2026-12-03T00:48:30.343Z",
+        "reason": "Claude triage: DESIGN.md line 198 documents ui-monospace / Cascadia Mono as the mono face, used only for the stage URL and keyboard keys"
+      },
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          "public/stage.html"
+        ],
+        "createdAt": "2026-12-03T03:49:39.137Z",
+        "reason": "Agent: #waiting small computes to 23.04px at 1280x720, 34.56px at 1920x1080, 38.4px at 3840x2160 (0.6em of clamp(34px,3vw,64px)); detector reads 9.6px without resolving the stylesheet"
+      }
+    ]
+  }
+}

@@ -1,152 +1,562 @@
-// krathong-model.js — 3D krathong (procedural, or /assets/models/krathong.glb if present).
-// Material slots: base, innerPetal, outerPetal, flower  (colours sampled from the photo)
 import * as THREE from 'three';
 import { assetFlags } from './assets.js';
+import { glowTexture, waterNormalTexture, prefersReducedMotion } from './scene-env.js';
+
+export { glowTexture };
 
 export const DEFAULT_COLORS = {
-  base: '#2E7D32', innerPetal: '#FF8F00', outerPetal: '#D84315', flower: '#FDD835',
+  base: '#5B7F45', innerPetal: '#8DAA5B', outerPetal: '#3E6B3A', flower: '#E9A23B',
 };
 export const HOST_COLORS = {
-  base: '#B8862B', innerPetal: '#FFD27A', outerPetal: '#F2A93B', flower: '#FFF1B8',
+  base: '#3B1216', innerPetal: '#E3CFA0', outerPetal: '#C9A55C', flower: '#F5F0E6',
 };
 
-/* ------------------------------------------------------------------ */
-/* Shared resources (created once, reused by every krathong)           */
-/* ------------------------------------------------------------------ */
-const shared = {};
+export const FLAME_Y = 0.845;
+export const KRATHONG_TOP = 1.06;
+const FLAME = new THREE.Vector3(0, FLAME_Y, 0);
+const CANDLE_RGB = new THREE.Vector3(1.0, 0.58, 0.24);
+const TAU = Math.PI * 2;
 
-function canvasTex(w, h, draw, { srgb = true } = {}) {
+function rng(seed) {
+  let s = seed;
+  return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+}
+
+const texCache = {};
+function texture(name) {
+  if (!name) return null;
+  if (texCache[name]) return texCache[name];
+  const [w, h, draw, repeat, data] = TEXTURES[name];
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
+  draw(c.getContext('2d'), w, h, rng(name.length * 977 + 13));
   const t = new THREE.CanvasTexture(c);
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  t.colorSpace = data ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  if (repeat) { t.wrapS = THREE.RepeatWrapping; t.repeat.set(repeat, 1); }
+  return (texCache[name] = t);
 }
-
-export function glowTexture() {
-  if (!shared.glow) {
-    shared.glow = canvasTex(128, 128, (g, w, h) => {
-      const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-      r.addColorStop(0, 'rgba(255,255,255,1)');
-      r.addColorStop(0.2, 'rgba(255,236,190,0.85)');
-      r.addColorStop(0.5, 'rgba(255,170,70,0.28)');
-      r.addColorStop(1, 'rgba(255,140,40,0)');
-      g.fillStyle = r; g.fillRect(0, 0, w, h);
-    });
-  }
-  return shared.glow;
-}
-
-function flameTexture() {
-  if (!shared.flame) {
-    shared.flame = canvasTex(64, 128, (g, w, h) => {
-      g.translate(w / 2, h * 0.72);
-      const grad = g.createRadialGradient(0, 0, 1, 0, -10, h * 0.55);
-      grad.addColorStop(0, 'rgba(255,255,245,1)');
-      grad.addColorStop(0.25, 'rgba(255,230,140,0.95)');
-      grad.addColorStop(0.55, 'rgba(255,140,40,0.7)');
-      grad.addColorStop(1, 'rgba(255,80,20,0)');
-      g.fillStyle = grad;
-      g.beginPath();
-      g.moveTo(0, -h * 0.68);
-      g.bezierCurveTo(w * 0.42, -h * 0.25, w * 0.4, h * 0.2, 0, h * 0.26);
-      g.bezierCurveTo(-w * 0.4, h * 0.2, -w * 0.42, -h * 0.25, 0, -h * 0.68);
-      g.fill();
-    });
-  }
-  return shared.flame;
-}
-
-function smokeTexture() {
-  if (!shared.smoke) {
-    shared.smoke = canvasTex(64, 64, (g, w, h) => {
-      const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-      r.addColorStop(0, 'rgba(230,230,240,0.55)');
-      r.addColorStop(1, 'rgba(230,230,240,0)');
-      g.fillStyle = r; g.fillRect(0, 0, w, h);
-    });
-  }
-  return shared.smoke;
-}
-
-export function petalTexture() {
-  if (!shared.petalTex) {
-    shared.petalTex = canvasTex(64, 128, (g, w, h) => {
-      const grad = g.createLinearGradient(0, h, 0, 0);
-      grad.addColorStop(0, '#9a9a9a');
-      grad.addColorStop(0.55, '#f2f2f2');
-      grad.addColorStop(1, '#ffffff');
-      g.fillStyle = grad; g.fillRect(0, 0, w, h);
-      g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(w / 2, h); g.lineTo(w / 2, 6); g.stroke();
-      g.strokeStyle = 'rgba(0,0,0,0.08)'; g.lineWidth = 1;
-      for (let i = 1; i < 6; i++) {
-        g.beginPath(); g.moveTo(w / 2, h - i * 18); g.lineTo(4, h - i * 18 - 14); g.stroke();
-        g.beginPath(); g.moveTo(w / 2, h - i * 18); g.lineTo(w - 4, h - i * 18 - 14); g.stroke();
+const shade = (g, x0, y0, x1, y1, stops) => {
+  const grad = g.createLinearGradient(x0, y0, x1, y1);
+  stops.forEach(([at, col]) => grad.addColorStop(at, col));
+  g.fillStyle = grad;
+};
+const TEXTURES = {
+  leaf: [256, 512, (g, w, h, rnd) => {
+    g.fillStyle = '#cdcdc4'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 46; i++) {
+      g.fillStyle = rnd() < 0.5 ? `rgba(255,248,200,${0.04 + rnd() * 0.07})` : `rgba(18,30,8,${0.04 + rnd() * 0.08})`;
+      g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 18 + rnd() * 60, 8 + rnd() * 26, rnd() * 3, 0, TAU); g.fill();
+    }
+    const mid = w / 2;
+    for (let y = -60; y < h + 80; y += 2 + rnd() * 1.8) {
+      const strong = rnd() < 0.1;
+      g.strokeStyle = strong ? `rgba(0,0,0,${0.16 + rnd() * 0.1})` : rnd() < 0.3 ? `rgba(255,255,238,${0.05 + rnd() * 0.08})` : `rgba(0,0,0,${0.05 + rnd() * 0.09})`;
+      g.lineWidth = strong ? 1.4 : 0.5 + rnd() * 0.7;
+      const rise = 46 + rnd() * 8;
+      for (const side of [-1, 1]) {
+        g.beginPath(); g.moveTo(mid + side * 4, y);
+        g.quadraticCurveTo(mid + side * w * 0.22, y - rise * 0.2, mid + side * w * 0.5, y - rise);
+        g.stroke();
       }
-    });
-  }
-  return shared.petalTex;
+    }
+    for (let i = 0; i < 9; i++) {
+      g.fillStyle = `rgba(${90 + rnd() * 40},${70 + rnd() * 20},20,${0.08 + rnd() * 0.1})`;
+      g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 5, rnd() * 3, 0, TAU); g.fill();
+    }
+    shade(g, 0, 0, 0, h, [[0, 'rgba(255,255,230,0.12)'], [0.5, 'rgba(0,0,0,0)'], [0.8, 'rgba(0,0,0,0.3)'], [1, 'rgba(0,0,0,0.62)']]); g.fillRect(0, 0, w, h);
+    for (const [a, b] of [[0, 1], [w, -1]]) {
+      shade(g, a, 0, a + b * w * 0.12, 0, [[0, 'rgba(255,255,230,0.5)'], [0.5, 'rgba(255,255,230,0.12)'], [1, 'rgba(255,255,230,0)']]);
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(a + b * w * 0.1, 0); g.lineTo(a + b * w * 0.1, h); g.stroke();
+    }
+    shade(g, mid - 10, 0, mid + 10, 0, [[0, 'rgba(0,0,0,0)'], [0.3, 'rgba(0,0,0,0.32)'], [0.45, 'rgba(255,255,235,0.45)'], [0.6, 'rgba(255,255,235,0.3)'], [0.75, 'rgba(0,0,0,0.3)'], [1, 'rgba(0,0,0,0)']]);
+    g.fillRect(mid - 10, 0, 20, h);
+  }],
+  // roughness (green channel): waxy midrib and edges, slightly rougher between the veins
+  leafRough: [128, 256, (g, w, h, rnd) => {
+    g.fillStyle = 'rgb(200,200,200)'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 40; i++) {
+      const v = 165 + rnd() * 90;
+      g.fillStyle = `rgba(${v},${v},${v},0.35)`;
+      g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 8 + rnd() * 30, 4 + rnd() * 14, rnd() * 3, 0, TAU); g.fill();
+    }
+    for (let y = -30; y < h + 40; y += 1.5 + rnd() * 1.5) {
+      g.strokeStyle = `rgba(255,255,255,${0.1 + rnd() * 0.15})`; g.lineWidth = 0.6;
+      for (const side of [-1, 1]) { g.beginPath(); g.moveTo(w / 2, y); g.lineTo(w / 2 + side * w * 0.5, y - 24); g.stroke(); }
+    }
+    g.fillStyle = 'rgba(120,120,120,0.8)'; g.fillRect(w / 2 - 3, 0, 6, h);
+    g.fillStyle = 'rgba(140,140,140,0.6)'; g.fillRect(0, 0, 5, h); g.fillRect(w - 5, 0, 5, h);
+  }, 0, true],
+  band: [256, 64, (g, w, h, rnd) => {
+    g.fillStyle = '#bcbcbc'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 1.5 + rnd() * 2.5) {
+      g.fillStyle = rnd() < 0.25 ? `rgba(255,255,255,${0.04 + rnd() * 0.1})` : `rgba(0,0,0,${0.04 + rnd() * 0.16})`;
+      g.fillRect(x, 0, 0.8 + rnd() * 1.4, h);
+    }
+    for (const x of [40, 168]) {
+      shade(g, x - 6, 0, x + 6, 0, [[0, 'rgba(0,0,0,0)'], [0.5, 'rgba(0,0,0,0.4)'], [0.6, 'rgba(255,255,255,0.22)'], [1, 'rgba(255,255,255,0)']]);
+      g.fillRect(x - 6, 0, 12, h);
+      g.fillStyle = 'rgba(255,240,205,0.95)'; g.beginPath(); g.arc(x + 7, h * 0.28, 1.8, 0, TAU); g.fill();
+    }
+    shade(g, 0, 0, 0, h, [[0, 'rgba(255,255,240,0.3)'], [0.16, 'rgba(255,255,240,0)'], [0.5, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.62)']]);
+    g.fillRect(0, 0, w, h);
+  }, 5],
+  trunkTop: [256, 256, (g, w, h, rnd) => {
+    g.fillStyle = '#D3D6B0'; g.fillRect(0, 0, w, h);
+    for (let r = w / 2; r > 5; r -= 6 + rnd() * 7) {
+      g.strokeStyle = `rgba(108,132,84,${0.16 + rnd() * 0.26})`; g.lineWidth = 1.2 + rnd() * 2.4;
+      g.beginPath(); g.ellipse(w / 2 + (rnd() - 0.5) * 4, h / 2 + (rnd() - 0.5) * 4, r, r * (0.95 + rnd() * 0.08), rnd() * 3, 0, TAU); g.stroke();
+    }
+    for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(90,110,70,${rnd() * 0.12})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+    const ao = g.createRadialGradient(w / 2, h / 2, w * 0.16, w / 2, h / 2, w * 0.5);
+    ao.addColorStop(0, 'rgba(0,0,0,0.6)'); ao.addColorStop(0.75, 'rgba(0,0,0,0.3)'); ao.addColorStop(1, 'rgba(0,0,0,0.05)');
+    g.fillStyle = ao; g.fillRect(0, 0, w, h);
+  }],
+  marigold: [128, 64, (g, w, h, rnd) => {
+    g.fillStyle = '#d2d2d2'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 2 + rnd() * 3) {
+      g.fillStyle = rnd() < 0.3 ? `rgba(255,255,255,${0.06 + rnd() * 0.12})` : `rgba(0,0,0,${0.05 + rnd() * 0.2})`;
+      g.fillRect(x, 0, 0.8 + rnd() * 1.6, h);
+    }
+    for (let x = 3; x < w; x += 6 + rnd() * 5) {
+      g.fillStyle = 'rgba(0,0,0,0.2)';
+      g.beginPath(); g.moveTo(x - 1.6, h); g.lineTo(x, h * 0.2); g.lineTo(x + 1.6, h); g.fill();
+    }
+    shade(g, 0, 0, 0, h, [[0, 'rgba(40,10,0,0.55)'], [0.35, 'rgba(0,0,0,0.12)'], [0.7, 'rgba(255,255,255,0)'], [1, 'rgba(255,255,230,0.25)']]);
+    g.fillRect(0, 0, w, h);
+  }, 3],
+};
+
+function meshGeometry(pos, uv, idx) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
 
-export function trunkTextures() {
-  if (!shared.trunkTop) {
-    shared.trunkTop = canvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#e8e8e0'; g.fillRect(0, 0, w, h);
-      for (let r = w / 2; r > 4; r -= 7 + Math.random() * 6) {
-        g.strokeStyle = `rgba(80,90,60,${0.15 + Math.random() * 0.25})`;
-        g.lineWidth = 1.5 + Math.random() * 2;
-        g.beginPath(); g.arc(w / 2, h / 2, r, 0, Math.PI * 2); g.stroke();
+function foldGeometry(halfCols, rows) {
+  const pos = []; const uv = []; const idx = [];
+  for (const side of [-1, 1]) {
+    const base = pos.length / 3;
+    for (let r = 0; r <= rows; r++) {
+      const v = r / rows;
+      const half = Math.max(0.004, 0.44 * (v < 0.2 ? 0.9 + v * 0.5 : Math.pow(1 - (v - 0.2) / 0.8, 0.68)));
+      for (let c = 0; c <= halfCols; c++) {
+        const k = c / halfCols;
+        pos.push(side * k * half, v, (1 - k) * half * 0.2 + v * v * 0.16 + k * k * half * 0.1);
+        uv.push(0.5 + side * k * 0.5, v);
       }
-    });
-    shared.trunkSide = canvasTex(256, 64, (g, w, h) => {
-      g.fillStyle = '#d9dccf'; g.fillRect(0, 0, w, h);
-      for (let x = 0; x < w; x += 3 + Math.random() * 5) {
-        g.fillStyle = `rgba(40,60,30,${0.08 + Math.random() * 0.2})`;
-        g.fillRect(x, 0, 1 + Math.random() * 2, h);
+    }
+    const n = halfCols + 1;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < halfCols; c++) {
+        const a = base + r * n + c; const b = a + 1; const d = a + n; const e = d + 1;
+        if (side > 0) idx.push(a, b, d, b, e, d); else idx.push(a, d, b, b, d, e);
       }
-    });
-    shared.trunkSide.wrapS = THREE.RepeatWrapping;
-    shared.trunkSide.repeat.set(3, 1);
+    }
   }
-  return shared;
+  return meshGeometry(pos, uv, idx);
 }
 
-/** Folded banana-leaf petal: V-shaped crease, pointed tip, base at origin, growing +Y. */
-export function petalGeometry() {
-  if (shared.petalGeo) return shared.petalGeo;
-  const geo = new THREE.PlaneGeometry(1, 1, 6, 10);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const v = pos.getY(i) + 0.5; // 0..1
-    const width = Math.pow(1 - v, 0.95) * (1 + 0.35 * Math.sin(Math.PI * v));
-    const nx = x * width;
-    const crease = -Math.abs(nx) * 0.55; // V fold
-    const cup = v * v * 0.22;
-    pos.setXYZ(i, nx, v, crease + cup);
+function marigoldGeometry(layers, seg, rad) {
+  const pos = []; const uv = []; const idx = [];
+  for (let l = 0; l < layers; l++) {
+    const t = l / (layers - 1);
+    const R = Math.cos(t * 1.5) * (1 - t * 0.1); const H = Math.sin(t * 1.5) * 0.95;
+    const base = pos.length / 3;
+    for (let r = 0; r <= rad; r++) {
+      const k = r / rad;
+      for (let s = 0; s <= seg; s++) {
+        const a = (s / seg) * TAU;
+        const ruffle = Math.sin(a * 9 + l * 1.7) * 0.55 + Math.sin(a * 16 + l * 2.9) * 0.3 + Math.sin(a * 23 + l * 0.7) * 0.15;
+        const rr = R * (0.12 + 0.88 * k) * (1 + ruffle * 0.16 * k);
+        pos.push(Math.cos(a + l * 0.9) * rr, H + 0.18 * (1 - k) * (1 - t * 0.5) + ruffle * 0.09 * k - 0.16 * k * k * (1 - t * 0.6), Math.sin(a + l * 0.9) * rr);
+        uv.push(s / seg, k);
+      }
+    }
+    const n = seg + 1;
+    for (let r = 0; r < rad; r++) {
+      for (let s = 0; s < seg; s++) {
+        const a = base + r * n + s; const b = a + n; const c = a + 1; const d = b + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
   }
-  geo.computeVertexNormals();
-  shared.petalGeo = geo;
-  return geo;
+  return meshGeometry(pos, uv, idx);
 }
 
-export function marigoldGeometry() {
-  if (shared.marigold) return shared.marigold;
-  const geo = new THREE.IcosahedronGeometry(1, 3);
-  const pos = geo.attributes.position;
-  const v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i);
-    const n = Math.sin(v.x * 13) * Math.sin(v.y * 11) * Math.sin(v.z * 12);
-    v.multiplyScalar(1 + n * 0.12);
-    v.y *= 0.8;
-    pos.setXYZ(i, v.x, v.y, v.z);
+function orchidGeometry(seg, rad) {
+  const pos = [0, 0.05, 0]; const uv = [0.5, 0]; const idx = [];
+  for (let r = 1; r <= rad; r++) {
+    const k = r / rad;
+    for (let s = 0; s < seg; s++) {
+      const a = (s / seg) * TAU;
+      const lobe = Math.pow(Math.abs(Math.cos(a * 2.5)), 0.6);
+      const lip = Math.exp(-Math.pow((a - Math.PI * 1.5) / 0.5, 2)) * 0.35;
+      const rr = k * (0.32 + 0.68 * lobe + lip);
+      pos.push(Math.cos(a) * rr, 0.05 + k * k * 0.22 + lip * k * 0.25, Math.sin(a) * rr);
+      uv.push(s / seg, k);
+    }
   }
-  geo.computeVertexNormals();
-  shared.marigold = geo;
-  return geo;
+  for (let s = 0; s < seg; s++) idx.push(0, 1 + ((s + 1) % seg), 1 + s);
+  for (let r = 1; r < rad; r++) {
+    for (let s = 0; s < seg; s++) {
+      const a = 1 + (r - 1) * seg + s; const b = 1 + (r - 1) * seg + ((s + 1) % seg);
+      idx.push(a, b, a + seg, b, b + seg, a + seg);
+    }
+  }
+  return meshGeometry(pos, uv, idx);
+}
+
+function candleGeometry(seg) {
+  const pts = [[0.05, 0], [0.049, 0.42], [0.054, 0.49], [0.05, 0.522], [0.034, 0.528], [0.014, 0.516], [0, 0.512]].map(([x, y]) => new THREE.Vector2(x, y));
+  const g = new THREE.LatheGeometry(pts, seg);
+  const p = g.attributes.position;
+  const drips = [[0.4, 0.22], [2.3, 0.33], [3.6, 0.12], [5.1, 0.27]];
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i); const melt = Math.max(0, (y - 0.4) / 0.13);
+    const a = Math.atan2(p.getZ(i), p.getX(i));
+    let drip = 0;
+    for (const [da, len] of drips) {
+      const d = Math.atan2(Math.sin(a - da), Math.cos(a - da));
+      drip += Math.exp(-d * d * 40) * THREE.MathUtils.smoothstep(y, 0.5 - len, 0.5 - len + 0.08) * (y < 0.5 ? 1 : 0);
+    }
+    const k = 1 + 0.16 * Math.sin(a * 2 + 1) * melt + drip * 0.14;
+    p.setXYZ(i, p.getX(i) * k, y + 0.014 * Math.sin(a + 0.5) * melt, p.getZ(i) * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function budGeometry(seg) {
+  return new THREE.LatheGeometry([[0, 0], [0.3, 0.25], [0.38, 0.8], [0.24, 1.4], [0, 1.75]].map(([x, y]) => new THREE.Vector2(x, y)), seg);
+}
+
+const STICK = 0.6;
+const geoCache = {};
+const GEO = {
+  fold: (hero) => (hero ? foldGeometry(5, 12) : foldGeometry(2, 3)),
+  marigold: (hero) => (hero ? marigoldGeometry(8, 30, 2) : marigoldGeometry(3, 10, 1)),
+  orchid: () => orchidGeometry(40, 3),
+  raftSide: (hero) => new THREE.CylinderGeometry(1, 0.95, 0.4, hero ? 56 : 20, 1, true).translate(0, 0.08, 0),
+  raftTop: (hero) => new THREE.CircleGeometry(1, hero ? 56 : 20).rotateX(-Math.PI / 2).translate(0, 0.28, 0),
+  candle: (hero) => candleGeometry(hero ? 28 : 6),
+  bud: (hero) => budGeometry(hero ? 8 : 5),
+  stick: () => new THREE.CylinderGeometry(0.006, 0.007, STICK, 5).translate(0, STICK / 2, 0),
+  wick: () => new THREE.CylinderGeometry(0.005, 0.005, 0.03, 4).translate(0, 0.015, 0),
+  pin: () => new THREE.OctahedronGeometry(1, 0),
+  flame: () => new THREE.PlaneGeometry(0.5, 0.62).translate(0, 0.19, 0),
+  ember: () => new THREE.PlaneGeometry(0.11, 0.11),
+  decal: () => new THREE.PlaneGeometry(2, 2),
+};
+function geometry(name, hero) {
+  const key = `${name}:${hero ? 'hero' : 'fleet'}`;
+  return geoCache[key] || (geoCache[key] = GEO[name](hero));
+}
+
+const _m = () => new THREE.Matrix4();
+function place({ turn = 0, at = [0, 0, 0], lean = 0, roll = 0, twist = 0, scale = 1 }) {
+  return _m().makeRotationY(turn)
+    .multiply(_m().makeTranslation(at[0], at[1], at[2]))
+    .multiply(_m().makeRotationX(lean)).multiply(_m().makeRotationZ(roll)).multiply(_m().makeRotationY(twist))
+    .multiply(_m().makeScale(scale, scale, scale));
+}
+
+const LEAF = {
+  kind: 'surface', map: 'leaf', roughMap: 'leafRough', roughness: 0.66, side: THREE.DoubleSide, trans: 0.8, spec: 0.5, env: 0.3, boost: 1.32,
+  host: { roughness: 0.4, metalness: 0.78, env: 2.2, trans: 0, spec: 0.8, boost: 1.2 },
+};
+const GOLD_TONES = [[1, 1, 1], [1.05, 0.97, 0.84], [1.04, 0.9, 0.82], [1, 1.02, 0.98], [0.94, 0.9, 0.8]];
+
+const partsCache = {};
+const smokeFrom = new THREE.Vector3();
+export function krathongParts(detail = 'hero') {
+  if (partsCache[detail]) return partsCache[detail];
+  const hero = detail === 'hero';
+  const rand = rng(20251105);
+  const jit = (amount) => (rand() - 0.5) * amount;
+  const parts = [];
+  const add = (name, geo, slot, material, matrices, extra = {}) => {
+    if (!hero && extra.heroOnly) return;
+    parts.push({ name, slot, material, matrices, geometry: geometry(geo, hero), tints: new Float32Array(matrices.length * 3).fill(1), ...extra });
+  };
+  const leafTints = (n) => {
+    const t = new Float32Array(n * 3); const h = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const v = 0.84 + rand() * 0.28; const warm = jit(0.12);
+      t.set([v * (1 + warm), v, v * (1 - warm * 0.6)], i * 3);
+      const tone = GOLD_TONES[Math.floor(rand() * GOLD_TONES.length)]; const hv = 0.9 + rand() * 0.18;
+      h.set([tone[0] * hv, tone[1] * hv, tone[2] * hv], i * 3);
+    }
+    return { tints: t, hostTints: h };
+  };
+  const curlSwayPairs = (n) => Float32Array.from({ length: n * 2 }, (_, i) => (i % 2 ? jit(1.4) : -0.5 + rand() * 1.3));
+  const tier = ({ count, r, y, lean, scale, offset }) => Array.from({ length: count }, (_, i) => place({
+    turn: offset + (i / count) * TAU + jit(0.04), at: [0, y + jit(0.012), -(r + (i % 2) * 0.02)], lean: -(lean + (i % 2) * 0.05 + jit(0.08)), roll: jit(0.07), twist: jit(0.1), scale: scale * (0.95 + rand() * 0.1),
+  }));
+
+  add('decal', 'decal', 'fixed', { kind: 'decal' }, [_m()]);
+  add('raftSide', 'raftSide', 'base', { kind: 'surface', map: 'band', roughness: 0.9, env: 0.12, boost: 1.25, host: { roughness: 0.2, env: 1.2, boost: 1.1 } }, [_m()], { procedural: true });
+  add('raftTop', 'raftTop', 'fixed', { kind: 'surface', map: 'trunkTop', roughness: 0.95, env: 0.05 }, [_m()], { color: '#8E9A72', hostColor: '#4A2E1C', procedural: true });
+
+  const outer = tier({ count: 20, r: 0.9, y: 0.2, lean: 0.86, scale: 0.56, offset: 0 });
+  const middle = tier({ count: 16, r: 0.74, y: 0.27, lean: 0.6, scale: 0.5, offset: 0.19 });
+  const crown = tier({ count: 12, r: 0.57, y: 0.31, lean: 0.34, scale: 0.42, offset: 0.4 });
+  const outerCurlSway = curlSwayPairs(outer.length); const middleCurlSway = curlSwayPairs(middle.length); const crownCurlSway = curlSwayPairs(crown.length);
+  add('foldsOuter', 'fold', 'outerPetal', LEAF, [...outer, ...crown], { ...leafTints(outer.length + crown.length), curlSway: Float32Array.from([...outerCurlSway, ...crownCurlSway]), procedural: true });
+  add('foldsInner', 'fold', 'innerPetal', LEAF, middle, { ...leafTints(middle.length), curlSway: middleCurlSway, procedural: true });
+
+  const blooms = [];
+  for (let i = 0; i < 7; i++) blooms.push(place({ turn: (i / 7) * TAU + 0.3 + jit(0.18), at: [0, 0.31 + rand() * 0.03, -(0.28 + rand() * 0.035)], lean: -(0.3 + rand() * 0.22), twist: rand() * TAU, scale: 0.16 + rand() * 0.025 }));
+  for (let i = 0; i < 4; i++) blooms.push(place({ turn: (i / 4) * TAU + 0.9 + jit(0.3), at: [0, 0.37 + rand() * 0.02, -(0.14 + rand() * 0.02)], lean: -(0.12 + rand() * 0.15), twist: rand() * TAU, scale: 0.115 + rand() * 0.015 }));
+  const bloomTints = new Float32Array(blooms.length * 3);
+  for (let i = 0; i < blooms.length; i++) { const v = 0.78 + rand() * 0.34; const warm = jit(0.12); bloomTints.set([v, v * (1 - warm), v * (1 - warm * 2)], i * 3); }
+  add('marigolds', 'marigold', 'flower', { kind: 'surface', map: 'marigold', roughness: 0.95, side: THREE.DoubleSide, trans: 0.6, spec: 0.15, env: 0.04, boost: 1.3, host: { roughness: 0.8, env: 0.2, boost: 1 } }, blooms, { tints: bloomTints, procedural: true });
+
+  const orchids = [0.75, 2.85, 4.95].map((turn) => place({ turn: turn + jit(0.2), at: [0, 0.43 + rand() * 0.02, -(0.42 + rand() * 0.03)], lean: -(0.45 + rand() * 0.2), roll: jit(0.3), twist: rand() * TAU, scale: 0.13 + rand() * 0.015 }));
+  add('orchids', 'orchid', 'flower', { kind: 'surface', roughness: 0.55, side: THREE.DoubleSide, trans: 0.9, spec: 0.35, pale: 0.42, env: 0.1, boost: 1.1 }, orchids, { procedural: true, heroOnly: true });
+
+  const buds = [];
+  for (const spray of [0.9, 3.6, 5.2]) {
+    for (let i = 0; i < 3; i++) buds.push(place({ turn: spray + (i - 1) * 0.13 + jit(0.05), at: [0, 0.37 + rand() * 0.03, -(0.4 + rand() * 0.04)], lean: -(0.75 + rand() * 0.3), roll: (i - 1) * 0.35 + jit(0.2), scale: 0.042 + rand() * 0.01 }));
+  }
+  add('buds', 'bud', 'fixed', { kind: 'surface', roughness: 0.75, side: THREE.DoubleSide, trans: 0.35, env: 0.15, boost: 1 }, buds, { color: '#EFE9DA', procedural: true, heroOnly: true });
+
+  add('candle', 'candle', 'fixed', { kind: 'surface', roughness: 0.42, side: THREE.DoubleSide, trans: 0.9, spec: 0.5, env: 0.3, boost: 1 }, [place({ at: [0, FLAME_Y - 0.525, 0], twist: 0.7 })], { color: '#F4EAD2' });
+  add('wick', 'wick', 'fixed', { kind: 'surface', roughness: 1, boost: 1 }, [place({ at: [0, FLAME_Y - 0.012, 0] })], { color: '#1B1512', heroOnly: true });
+
+  const sticks = Array.from({ length: 3 }, (_, i) => place({ turn: 2.2 + i * 0.75 + jit(0.3), at: [0, 0.3, -0.09], lean: -(0.17 + rand() * 0.1), roll: jit(0.12) }));
+  add('incense', 'stick', 'fixed', { kind: 'surface', roughness: 0.95, boost: 1 }, sticks, { color: '#7A3F2B', heroOnly: true });
+  const tips = sticks.map((m) => new THREE.Vector3(0, STICK, 0).applyMatrix4(m));
+  add('embers', 'ember', 'fixed', { kind: 'ember' }, tips.map((p) => _m().makeTranslation(p.x, p.y, p.z)), { heroOnly: true });
+
+  const allCurlSway = [...outerCurlSway, ...middleCurlSway, ...crownCurlSway];
+  const pins = [...outer, ...middle, ...crown].map((m, i) => {
+    const p = new THREE.Vector3(allCurlSway[i * 2 + 1] * 0.08, 1, 0.16 + allCurlSway[i * 2] * 0.22).applyMatrix4(m);
+    return place({ at: [p.x, p.y, p.z], scale: 0.012 });
+  });
+  add('pins', 'pin', 'fixed', { kind: 'surface', roughness: 0.3, metalness: 1, env: 1.6, boost: 1 }, pins, { color: '#D4B477', heroOnly: true });
+
+  add('flame', 'flame', 'fixed', { kind: 'flame' }, [_m().makeTranslation(0, FLAME_Y, 0)]);
+
+  smokeFrom.set(0, 0, 0);
+  for (const p of tips) smokeFrom.addScaledVector(p, 1 / tips.length);
+  return (partsCache[detail] = parts);
+}
+
+function surfaceMaterial(def, ctx) {
+  const p = { ...def, ...(ctx.isHost ? def.host : null) };
+  const m = new THREE.MeshStandardMaterial({
+    map: texture(p.map), roughnessMap: texture(p.roughMap), roughness: p.roughness, metalness: p.metalness || 0, side: p.side || THREE.FrontSide, envMap: ctx.envMap, envMapIntensity: p.env ?? 0.2,
+  });
+  const u = { uCandle: ctx.uCandle, uTrans: { value: p.trans || 0 }, uSpec: { value: p.spec || 0 }, uPale: { value: p.pale || 0 }, uLift: { value: 0 }, uBoost: { value: p.boost || 1.2 } };
+  m.userData.uniforms = u;
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aCandle;\nattribute vec2 aCurlSway;\nvarying vec2 vCandle;\nvarying vec3 vCandleV;')
+      .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
+        float kv = uv.y; float kk = abs(uv.x - 0.5) * 2.0; float curl = aCurlSway.x; float sway = aCurlSway.y;
+        transformed.z += curl * kv * kv * 0.22 + curl * kk * kk * kv * 0.05;
+        transformed.x += sway * kv * kv * 0.08;
+        vec3 kTo = aCandle.xyz - transformed;
+        float kLen = max(length(kTo), 1e-4);
+        float kDist = kLen * aCandle.w;
+        vec3 kDir = kTo / kLen;
+        vCandle = vec2(dot(normalize(objectNormal), kDir), 1.0 / (1.0 + kDist * kDist * 5.0));
+        #ifdef USE_INSTANCING
+          kDir = mat3(instanceMatrix) * kDir;
+        #endif
+        vCandleV = normalize(mat3(modelViewMatrix) * kDir);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vCandle;\nvarying vec3 vCandleV;\nuniform vec3 uCandle;\nuniform float uTrans;\nuniform float uSpec;\nuniform float uPale;\nuniform float uLift;\nuniform float uBoost;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(min(diffuseColor.rgb * uBoost, vec3(1.0)), vec3(1.0), uPale);')
+      .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+        float candleFacing = gl_FrontFacing ? vCandle.x : -vCandle.x;
+        vec3 candleLight = uCandle * vCandle.y;
+        totalEmissiveRadiance += diffuseColor.rgb * candleLight * clamp(candleFacing * 0.7 + 0.3, 0.0, 1.0);
+        totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * candleLight * clamp(-candleFacing, 0.0, 1.0) * uTrans * 1.8;
+        vec3 candleDir = normalize(vCandleV);
+        vec3 candleHalf = normalize(candleDir + normalize(vViewPosition));
+        float candleGloss = 1.0 - roughnessFactor;
+        totalEmissiveRadiance += candleLight * pow(max(dot(normal, candleHalf), 0.0), 6.0 + 58.0 * candleGloss) * step(0.0, dot(normal, candleDir)) * uSpec * candleGloss;
+        float candleRim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+        totalEmissiveRadiance += diffuseColor.rgb * uLift * (0.4 + candleRim * candleRim);`);
+  };
+  m.customProgramCacheKey = () => 'krathong-surface';
+  return m;
+}
+
+const BILLBOARD_VERT = /* glsl */`
+  uniform float uFar;
+  varying vec2 vUv; varying float vSeed;
+  void main() {
+    vUv = uv;
+    vSeed = float(gl_InstanceID) * 7.31;
+    mat4 m = modelMatrix * instanceMatrix;
+    vec4 c = viewMatrix * (m * vec4(0.0, 0.0, 0.0, 1.0));
+    float s = max(length(m[1].xyz), -c.z * uFar * step(1e-4, length(m[1].xyz)));
+    vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+    c.xyz += normalize(cross(up, vec3(0.0, 0.0, 1.0))) * position.x * s + up * position.y * s;
+    gl_Position = projectionMatrix * c;
+  }`;
+const ADDITIVE = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: true, depthWrite: false };
+
+function flameMaterial(ctx) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: ctx.uTime, uGlow: ctx.uGlow, uFlash: ctx.uFlash, uOpacity: ctx.uOpacity, uFar: ctx.uFar },
+    ...ADDITIVE,
+    vertexShader: BILLBOARD_VERT,
+    fragmentShader: /* glsl */`
+      uniform float uTime; uniform float uGlow; uniform float uFlash; uniform float uOpacity;
+      varying vec2 vUv; varying float vSeed;
+      void main() {
+        vec2 p = vec2((vUv.x - 0.5) * 0.5, vUv.y * 0.62 - 0.12);
+        float breathe = 1.0 + 0.05 * sin(uTime * 6.1 + vSeed) + 0.03 * sin(uTime * 9.7 + vSeed * 2.0);
+        float y = p.y / (0.2 * breathe);
+        float gust = sin(uTime * 1.3 + vSeed) * 0.6 + sin(uTime * 2.9 + vSeed * 0.7) * 0.4;
+        float x = p.x - (gust * 0.012 + sin(uTime * 3.1 + vSeed) * 0.008 + sin(uTime * 7.3 + vSeed * 1.7) * 0.004) * y * y;
+        float yc = clamp(y, 0.0, 1.0);
+        float d = abs(x) / (0.083 * pow(yc, 0.5) * pow(1.0 - yc, 0.75) + 0.002);
+        float inside = step(0.0, y) * step(y, 1.0);
+        float body = smoothstep(1.0, 0.3, d) * inside;
+        float core = smoothstep(0.75, 0.0, d) * smoothstep(1.0, 0.12, y) * inside;
+        float foot = smoothstep(0.24, 0.0, y) * inside;
+        vec3 col = mix(vec3(1.0, 0.34, 0.05), vec3(1.0, 0.72, 0.26), smoothstep(0.0, 0.7, core));
+        col = mix(col, vec3(1.0, 0.95, 0.8), core * core);
+        col = mix(col, vec3(0.18, 0.36, 1.0), foot * 0.6);
+        vec3 rgb = col * body * (1.0 - foot * 0.5) * (1.3 + core * 1.7);
+        vec2 g = vec2(p.x, p.y - 0.09);
+        float edge = (1.0 - smoothstep(0.17, 0.25, abs(p.x))) * (1.0 - smoothstep(0.38, 0.5, p.y)) * smoothstep(-0.12, -0.04, p.y);
+        rgb += vec3(1.0, 0.56, 0.22) * exp(-dot(g, g) * 60.0) * uGlow * edge * (1.0 + uFlash * 2.0);
+        gl_FragColor = vec4(rgb * uOpacity * breathe, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+function emberMaterial(ctx) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: ctx.uTime, uOpacity: ctx.uOpacity, uFar: ctx.uFar },
+    ...ADDITIVE,
+    vertexShader: BILLBOARD_VERT,
+    fragmentShader: /* glsl */`
+      uniform float uTime; uniform float uOpacity; varying vec2 vUv; varying float vSeed;
+      void main() {
+        float r = length(vUv - 0.5) * 2.0;
+        float pulse = 0.75 + 0.25 * sin(uTime * 1.9 + vSeed);
+        vec3 rgb = vec3(1.0, 0.3, 0.07) * (exp(-r * r * 9.0) * 0.5 + exp(-r * r * 70.0) * 1.6) * pulse * (1.0 - smoothstep(0.7, 1.0, r));
+        gl_FragColor = vec4(rgb * uOpacity, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+function decalMaterial(ctx) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: ctx.uTime, uNormal: { value: waterNormalTexture() }, uCandle: ctx.uCandle, uOpacity: ctx.uOpacity, uReach: ctx.uReach },
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    depthTest: false, depthWrite: false,
+    vertexShader: /* glsl */`
+      varying vec2 vQ; varying vec2 vXZ; varying float vMirror;
+      void main() {
+        mat4 m = modelMatrix * instanceMatrix;
+        vec3 c = m[3].xyz;
+        float sc = length(m[0].xyz);
+        vec2 toCam = cameraPosition.xz - c.xz;
+        float dist = max(length(toCam), 1e-3);
+        toCam /= dist;
+        vQ = vec2(position.x * 1.9, mix(-1.9, 4.4, position.y * 0.5 + 0.5));
+        vXZ = c.xz + (vec2(-toCam.y, toCam.x) * vQ.x + toCam * vQ.y) * sc;
+        float flameY = ${FLAME_Y.toFixed(3)} * sc;
+        vMirror = clamp(dist * flameY / (flameY + max(cameraPosition.y - c.y, 0.1)) / max(sc, 1e-4), 1.2, 3.0);
+        gl_Position = projectionMatrix * viewMatrix * vec4(vXZ.x, c.y + 0.02, vXZ.y, 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uTime; uniform sampler2D uNormal; uniform vec3 uCandle; uniform float uOpacity; uniform float uReach;
+      varying vec2 vQ; varying vec2 vXZ; varying float vMirror;
+      void main() {
+        float r = length(vQ);
+        float shadow = (1.0 - smoothstep(0.8, 1.6, r)) * 0.5 + (1.0 - smoothstep(0.0, 1.05, r)) * 0.2;
+        vec2 w = (texture2D(uNormal, vec2(vQ.x * 0.25, vQ.y * 2.4) + vXZ * 0.07 + uTime * vec2(0.012, -0.05)).xy * 2.0 - 1.0) * 3.0;
+        float along = vQ.y - vMirror;
+        float ahead = max(along, 0.0);
+        float across = vQ.x + w.x * 0.03 * (1.0 + vQ.y);
+        float streak = exp(-across * across * 36.0 / (1.0 + ahead * 0.4)) * smoothstep(-0.35, 0.0, along) * exp(-ahead * 1.25) * (1.0 - smoothstep(uReach * 0.6, uReach, vQ.y));
+        float dashes = mix(1.0, smoothstep(-0.05, 0.4, w.y), smoothstep(0.0, 0.35, ahead));
+        float pool = exp(-r * r * 1.3) * 0.05;
+        vec3 warm = uCandle * (streak * dashes * 0.65 + pool);
+        gl_FragColor = vec4(warm * uOpacity, shadow * uOpacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+const MATERIAL = { surface: surfaceMaterial, flame: (def, ctx) => flameMaterial(ctx), ember: (def, ctx) => emberMaterial(ctx), decal: (def, ctx) => decalMaterial(ctx) };
+
+const _inv = new THREE.Matrix4(); const _v = new THREE.Vector3(); const _col = new THREE.Color(); const _tmp = new THREE.Matrix4();
+
+export function partContext({ isHost = false, glow = 0.35, far = 0, reach = 4.4, envMap = null, reducedMotion = prefersReducedMotion() } = {}) {
+  return {
+    isHost, envMap, uReach: { value: reach }, uTime: { value: 0 }, uCandle: { value: CANDLE_RGB.clone() }, uGlow: { value: glow }, uFlash: { value: 0 }, uOpacity: { value: 1 }, uFar: { value: far },
+    tick(t, gain = 1.5, flash = 0) {
+      const time = reducedMotion ? 0 : t;
+      this.uTime.value = time;
+      this.uFlash.value = flash;
+      this.uCandle.value.copy(CANDLE_RGB).multiplyScalar(gain * (1 + 0.04 * Math.sin(time * 6.1) + 0.025 * Math.sin(time * 9.7)) * (1 + flash * 1.5));
+    },
+  };
+}
+
+export function instanceParts(parts, copies, ctx) {
+  return parts.map((part) => {
+    const n = part.matrices.length;
+    const geo = new THREE.BufferGeometry();
+    geo.setIndex(part.geometry.index);
+    for (const k in part.geometry.attributes) geo.setAttribute(k, part.geometry.attributes[k]);
+    if (part.material.kind === 'surface') {
+      const cand = new Float32Array(n * copies * 4);
+      for (let i = 0; i < n; i++) {
+        _v.copy(FLAME).applyMatrix4(_inv.copy(part.matrices[i]).invert());
+        const s = Math.hypot(part.matrices[i].elements[0], part.matrices[i].elements[1], part.matrices[i].elements[2]);
+        for (let c = 0; c < copies; c++) cand.set([_v.x, _v.y, _v.z, s], (c * n + i) * 4);
+      }
+      geo.setAttribute('aCandle', new THREE.InstancedBufferAttribute(cand, 4));
+      const curlSway = new Float32Array(n * copies * 2);
+      if (part.curlSway) for (let c = 0; c < copies; c++) curlSway.set(part.curlSway, c * n * 2);
+      geo.setAttribute('aCurlSway', new THREE.InstancedBufferAttribute(curlSway, 2));
+    }
+    const mesh = new THREE.InstancedMesh(geo, MATERIAL[part.material.kind](part.material, ctx), n * copies);
+    mesh.name = part.name;
+    mesh.frustumCulled = false;
+    if (part.material.kind === 'decal') mesh.renderOrder = -1;
+    if (part.material.kind === 'surface') { mesh.setColorAt(0, _col.set(0xffffff)); mesh.instanceColor.array.fill(1); }
+    return { part, mesh, n };
+  });
+}
+
+export function paintParts(entries, copy, colors, isHost = false) {
+  for (const { part, mesh, n } of entries) {
+    if (!mesh.instanceColor) continue;
+    const tints = (isHost && part.hostTints) || part.tints;
+    _col.set(part.slot === 'fixed' ? (isHost && part.hostColor) || part.color : colors[part.slot]);
+    const a = mesh.instanceColor.array; const o = copy * n * 3;
+    for (let i = 0; i < n; i++) { a[o + i * 3] = _col.r * tints[i * 3]; a[o + i * 3 + 1] = _col.g * tints[i * 3 + 1]; a[o + i * 3 + 2] = _col.b * tints[i * 3 + 2]; }
+    mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+export function placeParts(entries, copy, world) {
+  for (const { part, mesh, n } of entries) {
+    for (let i = 0; i < n; i++) mesh.setMatrixAt(copy * n + i, world ? _tmp.multiplyMatrices(world, part.matrices[i]) : part.matrices[i]);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -203,15 +613,11 @@ export function makeSignTexture(image, { text = '', subText = '' } = {}) {
   const r = 26;
   g.beginPath();
   g.roundRect ? g.roundRect(pad, pad, W - pad * 2, H - pad * 2, r) : g.rect(pad, pad, W - pad * 2, H - pad * 2);
-  const bg = g.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, 'rgba(40,22,60,0.55)');
-  bg.addColorStop(1, 'rgba(20,10,40,0.55)');
-  g.fillStyle = bg; g.fill();
-  g.lineWidth = 3; g.strokeStyle = 'rgba(255,214,140,0.55)'; g.stroke();
+  g.fillStyle = 'rgba(9,14,25,0.6)'; g.fill();
+  g.lineWidth = 2; g.strokeStyle = 'rgba(212,180,119,0.55)'; g.stroke();
   g.restore();
   const inner = { x: pad + 16, y: pad + 12, w: W - (pad + 16) * 2, h: H - (pad + 12) * 2 };
   if (image) {
-    // tint ink to a warm glow colour
     const tmp = document.createElement('canvas');
     tmp.width = inner.w; tmp.height = inner.h;
     const tg = tmp.getContext('2d');
@@ -220,31 +626,32 @@ export function makeSignTexture(image, { text = '', subText = '' } = {}) {
     const dw = iw * s; const dh = ih * s;
     tg.drawImage(image, (inner.w - dw) / 2, (inner.h - dh) / 2, dw, dh);
     tg.globalCompositeOperation = 'source-in';
-    tg.fillStyle = '#fff3d1';
+    tg.fillStyle = '#F5F0E6';
     tg.fillRect(0, 0, inner.w, inner.h);
-    g.save();
-    g.shadowColor = 'rgba(255,190,90,0.95)';
-    g.shadowBlur = 16;
     g.drawImage(tmp, inner.x, inner.y);
-    g.shadowBlur = 4;
-    g.drawImage(tmp, inner.x, inner.y);
-    g.restore();
-  } else if (text) {
-    g.save();
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#fff3d1';
-    g.shadowColor = 'rgba(255,190,90,0.95)'; g.shadowBlur = 18;
-    g.font = '600 64px "Mitr", "Noto Sans Thai", "Noto Sans JP", sans-serif';
-    g.fillText(text, W / 2, subText ? H / 2 - 30 : H / 2, W - 60);
-    if (subText) {
-      g.font = '500 40px "Noto Sans JP", "Noto Sans Thai", sans-serif';
-      g.fillText(subText, W / 2, H / 2 + 44, W - 60);
-    }
-    g.restore();
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  if (!image && text) {
+    const MAIN = '600 64px "Trirong", "Shippori Mincho", serif';
+    const SUB = '500 40px "Shippori Mincho", "Trirong", serif';
+    const write = () => {
+      g.clearRect(inner.x, inner.y, inner.w, inner.h);
+      g.fillStyle = 'rgba(9,14,25,0.6)'; g.fillRect(inner.x, inner.y, inner.w, inner.h);
+      g.save();
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#F5F0E6';
+      g.font = MAIN;
+      g.fillText(text, W / 2, subText ? H / 2 - 30 : H / 2, W - 60);
+      if (subText) { g.font = SUB; g.fillText(subText, W / 2, H / 2 + 44, W - 60); }
+      g.restore();
+      tex.needsUpdate = true;
+    };
+    write();
+    // the page's webfonts may still be loading: draw again once they are in (the fallback stays if they never come)
+    document.fonts?.load && Promise.all([document.fonts.load(MAIN, text), subText ? document.fonts.load(SUB, subText) : null]).then(write, () => {});
+  }
   return tex;
 }
 
@@ -252,174 +659,60 @@ export function makeSignTexture(image, { text = '', subText = '' } = {}) {
 /* Krathong factory                                                    */
 /* ------------------------------------------------------------------ */
 
-/**
- * @param {object} opts
- * @param {object} opts.colors        {base, innerPetal, outerPetal, flower}
- * @param {HTMLImageElement|HTMLCanvasElement|null} opts.signImage
- * @param {string} [opts.signText]
- * @param {boolean} [opts.isHost]
- * @param {boolean} [opts.light]      attach a PointLight to the candle
- * @param {number}  [opts.smoke]      number of incense smoke particles
- */
 export function createKrathong(opts = {}) {
-  const colors = { ...DEFAULT_COLORS, ...(opts.colors || {}) };
+  const isHost = !!opts.isHost;
+  const colors = { ...(isHost ? HOST_COLORS : DEFAULT_COLORS), ...(opts.colors || {}) };
   const group = new THREE.Group();
   group.name = 'krathong';
   const body = new THREE.Group();
   group.add(body);
-  const materials = {};
-  const ownTextures = [];
   const disposables = [];
+  const glbMaterials = {};
 
-  const mat = (slot, extra = {}) => {
-    const m = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(colors[slot]),
-      roughness: 0.62,
-      metalness: 0.0,
-      emissive: new THREE.Color(colors[slot]).multiplyScalar(0.12),
-      ...extra,
-    });
-    (materials[slot] = materials[slot] || []).push(m);
-    disposables.push(m);
-    return m;
-  };
-
+  const ctx = partContext({ isHost, glow: opts.glow ?? 0.35, envMap: opts.envMap || null, reach: opts.reach ?? 4.4 });
+  let parts = krathongParts(opts.detail || 'hero');
   if (glbTemplate) {
+    parts = parts.filter((p) => !p.procedural);
     const model = glbTemplate.clone(true);
     model.traverse((o) => {
       if (!o.isMesh) return;
       const slot = slotFor(o.material?.name) || slotFor(o.name);
-      if (slot) o.material = mat(slot, { side: THREE.DoubleSide });
+      if (!slot) return;
+      o.material = new THREE.MeshStandardMaterial({ color: colors[slot], roughness: 0.7, side: THREE.DoubleSide });
+      (glbMaterials[slot] = glbMaterials[slot] || []).push(o.material);
+      disposables.push(o.material);
     });
     body.add(model);
-  } else {
-    // banana-trunk base
-    const t = trunkTextures();
-    const sideM = mat('base', { map: t.trunkSide, roughness: 0.85 });
-    const topM = mat('base', { map: t.trunkTop, roughness: 0.8 });
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.9, 0.32, 40, 1), [sideM, topM, sideM]);
-    disposables.push(base.geometry);
-    base.position.y = 0.06;
-    body.add(base);
-    // leaf collar around the trunk
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.07, 8, 48), mat('outerPetal', { roughness: 0.7 }));
-    disposables.push(collar.geometry);
-    collar.rotation.x = Math.PI / 2;
-    collar.position.y = 0.16;
-    body.add(collar);
-
-    const pGeo = petalGeometry();
-    // petal rings as InstancedMesh (one draw call per ring)
-    const dummy = new THREE.Object3D();
-    const pivot = new THREE.Object3D();
-    pivot.add(dummy);
-    const ring = (count, radius, y, tilt, h, w, slot, offset) => {
-      const m = mat(slot, { side: THREE.DoubleSide, map: petalTexture() });
-      const inst = new THREE.InstancedMesh(pGeo, m, count);
-      disposables.push(inst);
-      for (let i = 0; i < count; i++) {
-        const a = (i / count) * Math.PI * 2 + offset;
-        pivot.rotation.set(0, -a, 0);
-        dummy.scale.set(w, h, w);
-        dummy.position.set(0, y, radius);
-        dummy.rotation.set(tilt, 0, 0);
-        pivot.updateMatrixWorld(true);
-        inst.setMatrixAt(i, dummy.matrixWorld);
-      }
-      inst.instanceMatrix.needsUpdate = true;
-      body.add(inst);
-    };
-    ring(12, 0.93, 0.12, 0.62, 0.7, 0.42, 'outerPetal', 0);
-    ring(10, 0.7, 0.18, 0.32, 0.58, 0.34, 'innerPetal', Math.PI / 10);
-    ring(8, 0.46, 0.21, 0.12, 0.42, 0.26, 'outerPetal', 0.2);
-    // marigolds
-    const fGeo = marigoldGeometry();
-    const fM = mat('flower', { roughness: 0.9 });
-    const flowers = new THREE.InstancedMesh(fGeo, fM, 7);
-    disposables.push(flowers);
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2 + 0.3;
-      dummy.position.set(Math.cos(a) * 0.3, 0.3, Math.sin(a) * 0.3);
-      dummy.rotation.set(0, a, 0);
-      dummy.scale.setScalar(0.105);
-      dummy.updateMatrix();
-      flowers.setMatrixAt(i, dummy.matrix);
-    }
-    pivot.remove(dummy);
-    flowers.instanceMatrix.needsUpdate = true;
-    body.add(flowers);
   }
+  const entries = instanceParts(parts, 1, ctx);
+  placeParts(entries, 0, null);
+  paintParts(entries, 0, colors, isHost);
+  for (const { mesh } of entries) { body.add(mesh); disposables.push(mesh.geometry, mesh.material); }
 
-  // candle
-  const candle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.055, 0.06, 0.55, 16),
-    new THREE.MeshStandardMaterial({ color: 0xfff6e0, roughness: 0.5, emissive: 0xffd9a0, emissiveIntensity: 0.25 }),
-  );
-  disposables.push(candle.geometry, candle.material);
-  candle.position.y = 0.5;
-  body.add(candle);
   const flameAnchor = new THREE.Object3D();
-  flameAnchor.position.y = 0.86;
+  flameAnchor.position.copy(FLAME);
   body.add(flameAnchor);
-  const glowM = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffb35c, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75 });
-  const flameM = new THREE.SpriteMaterial({ map: flameTexture(), color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
-  disposables.push(glowM, flameM);
-  const glow = new THREE.Sprite(glowM);
-  glow.scale.setScalar(0.9);
-  const flame = new THREE.Sprite(flameM);
-  flame.scale.set(0.12, 0.24, 1);
-  flame.position.y = 0.04;
-  flameAnchor.add(glow, flame);
 
-  // incense sticks
-  const stickM = new THREE.MeshStandardMaterial({ color: 0x8a4b2a, roughness: 0.9 });
-  const tipM = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff5a2a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
-  const stickGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.62, 5);
-  disposables.push(stickM, tipM, stickGeo);
-  const tips = [];
-  for (let i = 0; i < 3; i++) {
-    const s = new THREE.Mesh(stickGeo, stickM);
-    const a = -0.25 + i * 0.25;
-    s.position.set(0.16 + i * 0.03, 0.5, -0.1 + i * 0.1);
-    s.rotation.set(a * 0.5, 0, -0.18 + a * 0.3);
-    body.add(s);
-    const tip = new THREE.Sprite(tipM);
-    tip.scale.setScalar(0.07);
-    tip.position.set(0, 0.31, 0);
-    s.add(tip);
-    tips.push(tip);
-  }
-
-  // smoke
-  const smokeCount = opts.smoke ?? 14;
-  let smoke = null; let smokeData = null;
+  const smokeCount = opts.smoke ?? 10;
   if (smokeCount > 0) {
     const geo = new THREE.BufferGeometry();
-    const arr = new Float32Array(smokeCount * 3);
-    const alpha = new Float32Array(smokeCount);
-    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    geo.setAttribute('alpha', new THREE.BufferAttribute(alpha, 1));
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(smokeCount * 3), 3));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(Float32Array.from({ length: smokeCount * 2 }, (_, i) => (i % 2 ? Math.random() : (i / 2) / smokeCount)), 2));
     const sm = new THREE.ShaderMaterial({
-      uniforms: { map: { value: smokeTexture() }, size: { value: 70 } },
-      vertexShader: `attribute float alpha; varying float vA; uniform float size;
-        void main(){ vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.); gl_PointSize = size * (0.6 + (1.-alpha)) / -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform sampler2D map; varying float vA;
-        void main(){ vec4 c = texture2D(map, gl_PointCoord); gl_FragColor = vec4(c.rgb, c.a * vA * 0.6); }`,
+      uniforms: { uTime: ctx.uTime, uOpacity: ctx.uOpacity, uOrigin: { value: smokeFrom }, uSize: { value: 55 * Math.min(window.devicePixelRatio || 1, 2) } },
       transparent: true, depthWrite: false,
+      vertexShader: /* glsl */`attribute vec2 aSeed; uniform float uTime; uniform float uSize; uniform vec3 uOrigin; varying float vA;
+        void main(){ float k = fract(uTime * 0.14 + aSeed.x);
+          vec3 p = uOrigin + vec3(sin(uTime * 0.5 + aSeed.y * 6.0 + k * 3.0) * 0.14 * k, k * 1.15, cos(uTime * 0.4 + aSeed.y * 4.0 + k * 2.5) * 0.1 * k);
+          vA = sin(3.14159 * k) * (1.0 - k);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = uSize * (0.4 + k) / -mv.z; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: /* glsl */`uniform float uOpacity; varying float vA;
+        void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(0.78, 0.8, 0.84), smoothstep(0.5, 0.0, d) * vA * 0.13 * uOpacity); }`,
     });
-    smoke = new THREE.Points(geo, sm);
+    const smoke = new THREE.Points(geo, sm);
     smoke.frustumCulled = false;
     disposables.push(geo, sm);
-    smokeData = Array.from({ length: smokeCount }, (_, i) => ({ life: (i / smokeCount) * 3, x: 0, z: 0, seed: Math.random() * 10 }));
     body.add(smoke);
-  }
-
-  // candle point light
-  let light = null;
-  if (opts.light) {
-    light = new THREE.PointLight(0xffa64d, 2.2, 6, 1.6);
-    light.position.y = 0.95;
-    body.add(light);
   }
 
   // wish sign (billboard sprite)
@@ -427,90 +720,57 @@ export function createKrathong(opts = {}) {
   disposables.push(signM);
   const sign = new THREE.Sprite(signM);
   sign.scale.set(1.45, 1.01, 1);
-  sign.position.y = 1.85;
+  sign.position.y = KRATHONG_TOP + 0.8;
   sign.renderOrder = 10;
   group.add(sign);
 
   function setSign(image, textOpts) {
     if (signM.map) signM.map.dispose();
-    const tex = makeSignTexture(image, textOpts);
-    signM.map = tex;
+    signM.map = makeSignTexture(image, textOpts);
     signM.needsUpdate = true;
     sign.visible = true;
   }
   if (opts.sign !== false && (opts.signImage || opts.signText)) setSign(opts.signImage, { text: opts.signText, subText: opts.signSubText });
   else sign.visible = false;
 
-  if (opts.isHost) {
-    const haloM = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd27a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.35 });
-    disposables.push(haloM);
-    const halo = new THREE.Sprite(haloM);
-    halo.scale.setScalar(4.2);
-    halo.position.y = 0.4;
-    group.add(halo);
-  }
-
   function setColors(next) {
     Object.assign(colors, next);
-    for (const [slot, list] of Object.entries(materials)) {
-      for (const m of list) {
-        m.color.set(colors[slot]);
-        m.emissive.set(colors[slot]).multiplyScalar(0.12);
-      }
-    }
+    paintParts(entries, 0, colors, isHost);
+    for (const [slot, list] of Object.entries(glbMaterials)) for (const m of list) m.color.set(colors[slot]);
   }
 
-  const seed = Math.random() * 100;
-  let flash = 0;
+  let flash = 0; let lifted = null; let pulse = 0;
   function update(time, dt) {
-    // gentle, smooth flicker (no random jumps)
-    const f = 0.95 + Math.sin(time * 6.1 + seed) * 0.03 + Math.sin(time * 9.7 + seed * 2) * 0.02;
-    const boost = 1 + flash * 3;
-    flame.scale.set(0.12 * (0.9 + f * 0.15), 0.24 * f, 1);
-    flame.position.x = Math.sin(time * 5 + seed) * 0.008;
-    glow.scale.setScalar(0.9 * f * boost);
-    glowM.opacity = Math.min(1, 0.65 * f * (1 + flash));
-    if (light) light.intensity = 2.0 * (0.97 + (f - 0.95) * 0.5) * boost;
-    for (const t of tips) t.scale.setScalar(0.06 + Math.sin(time * 3 + seed) * 0.01);
     if (flash > 0) flash = Math.max(0, flash - dt * 0.6);
-    if (smoke) {
-      const pos = smoke.geometry.attributes.position;
-      const al = smoke.geometry.attributes.alpha;
-      for (let i = 0; i < smokeData.length; i++) {
-        const p = smokeData[i];
-        p.life += dt;
-        if (p.life > 3) p.life -= 3;
-        const k = p.life / 3;
-        const y = 0.82 + k * 1.3;
-        const x = 0.2 + Math.sin(time * 0.8 + p.seed + k * 4) * 0.12 * (0.3 + k);
-        const z = Math.cos(time * 0.7 + p.seed + k * 3) * 0.1 * (0.3 + k);
-        pos.setXYZ(i, x, y, z);
-        al.setX(i, Math.sin(Math.PI * k) * (1 - k * 0.5));
-      }
-      pos.needsUpdate = true; al.needsUpdate = true;
+    ctx.tick(time, 1.5, flash);
+    pulse = Math.max(0, pulse - dt * 1.1);
+    for (const { part, mesh } of entries) {
+      const u = mesh.material.userData.uniforms;
+      if (!u) continue;
+      const target = part.slot === lifted ? 0.25 + pulse : 0;
+      u.uLift.value += (target - u.uLift.value) * Math.min(1, dt * 8);
     }
   }
+  update(0, 0);
 
   function setOpacity(a) {
-    group.traverse((o) => {
-      const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
-      for (const m of ms) {
-        if (m.userData.baseOpacity === undefined) m.userData.baseOpacity = m.opacity;
-        m.transparent = true;
-        m.opacity = m.userData.baseOpacity * a;
-      }
-    });
+    ctx.uOpacity.value = a;
+    for (const { mesh } of entries) {
+      if (!mesh.material.isMeshStandardMaterial) continue;
+      mesh.material.transparent = a < 1;
+      mesh.material.opacity = a;
+    }
   }
 
   function dispose() {
     if (signM.map) signM.map.dispose();
     for (const d of disposables) d.dispose?.();
-    for (const t of ownTextures) t.dispose();
   }
 
   return {
-    group, body, sign, flameAnchor, light, colors,
+    group, body, sign, flameAnchor, light: null, colors,
     setColors, setSign, update, setOpacity, dispose,
-    flash() { flash = 1; },
+    flash(v = 1) { flash = v; },
+    highlight(slot) { lifted = slot || null; pulse = slot ? 1 : 0; },
   };
 }

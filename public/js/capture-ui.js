@@ -5,6 +5,7 @@
 // opts = { strings, defaults, onResult(result), toast(msg, type), vibrate(pattern) }
 // result = { dataURL, colors, found, inkRatio, source }
 import * as IP from './image-processor.js';
+import { svgIcon } from './icons.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -38,12 +39,12 @@ export async function startCamera(opts) {
     <div class="camera-stage">
       <video playsinline muted autoplay></video>
       <div class="camera-overlay"><svg></svg></div>
-      <div class="camera-top"><p>${esc(S.captureHint)}</p><button class="btn btn-icon" data-a="close" aria-label="close">✕</button></div>
+      <div class="camera-top"><p>${esc(S.captureHint)}</p><button type="button" class="btn btn-icon" data-a="close" aria-label="${esc(S.close || 'close')}">${svgIcon('close')}</button></div>
     </div>
     <div class="camera-bottom">
-      <label class="btn btn-sm" style="cursor:pointer" aria-label="upload">🖼️<input type="file" accept="image/*" hidden></label>
-      <button class="shutter" aria-label="${esc(S.shoot)}" disabled></button>
-      <span class="chip" data-status style="min-width:64px;justify-content:center">…</span>
+      <label class="btn btn-icon" aria-label="${esc(S.upload || 'upload')}">${svgIcon('image')}<input type="file" accept="image/*" hidden></label>
+      <button type="button" class="shutter" aria-label="${esc(S.shoot)}" disabled></button>
+      <span class="cam-status" data-status>${svgIcon('scan', 18)}</span>
     </div>
   </div>`);
   document.body.appendChild(view);
@@ -84,16 +85,16 @@ export async function startCamera(opts) {
       // hint frame: an A4-ish rectangle
       let gw = w * 0.7; let gh = gw * 1.32;
       if (gh > hh * 0.7) { gh = hh * 0.7; gw = gh / 1.32; }
-      svg.innerHTML = `<rect x="${(w - gw) / 2}" y="${(hh - gh) / 2 - 10}" width="${gw}" height="${gh}" rx="10" fill="none" stroke="#ffe1a1" stroke-width="2" stroke-dasharray="10 8" opacity=".75"/>`;
+      svg.innerHTML = `<rect x="${(w - gw) / 2}" y="${(hh - gh) / 2 - 10}" width="${gw}" height="${gh}" rx="10" fill="none" stroke="#E2C78E" stroke-width="1.5" stroke-dasharray="10 8" opacity=".8"/>`;
       return;
     }
     const sp = toScreen(quad);
     const d = sp.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ') + 'Z';
     svg.innerHTML = `
       <defs><mask id="camMask"><rect width="${w}" height="${hh}" fill="#fff"/><path d="${d}" fill="#000"/></mask></defs>
-      <rect width="${w}" height="${hh}" fill="rgba(3,5,18,.45)" mask="url(#camMask)"/>
-      <path d="${d}" fill="rgba(95,211,179,.08)" stroke="#5fd3b3" stroke-width="3" stroke-linejoin="round"/>
-      ${sp.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="7" fill="#5fd3b3"/>`).join('')}`;
+      <rect width="${w}" height="${hh}" fill="rgba(4,7,13,.5)" mask="url(#camMask)"/>
+      <path d="${d}" fill="rgba(142,195,167,.08)" stroke="#8EC3A7" stroke-width="2" stroke-linejoin="round"/>
+      ${sp.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="#8EC3A7"/>`).join('')}`;
   }
   drawOverlay();
   window.addEventListener('resize', onResize);
@@ -106,10 +107,10 @@ export async function startCamera(opts) {
     small.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0, small.width, small.height);
     const det = IP.findPaper(small, 240);
     quad = det ? det.points.map(([x, y]) => [x / sc, y / sc]) : null;
-    status.textContent = quad ? '✓' : '…';
-    status.className = 'chip ' + (quad ? 'ok' : '');
+    status.innerHTML = svgIcon(quad ? 'check' : 'scan', 18);
+    status.className = 'cam-status' + (quad ? ' ok' : '');
     if (quad) { if (++readyStreak === 2) vibrate(20); } else readyStreak = 0;
-    shutter.style.boxShadow = quad ? '0 0 0 6px rgba(95,211,179,.55), 0 0 30px rgba(95,211,179,.6)' : '';
+    shutter.classList.toggle('ready', !!quad);
     drawOverlay();
   }, 300);
   shutter.onclick = () => {
@@ -133,11 +134,11 @@ export function sortQuad(p) {
 function openAdjust(photo, det, source, opts) {
   const S = opts.strings; const toast = opts.toast || noop;
   const view = h(`<div class="adjust-view">
-    <div class="camera-top" style="position:relative;background:none"><p><b>${esc(S.adjustTitle)}</b><br><span class="muted small">${esc(det.all ? S.autoFound : S.autoNotFound)}</span></p></div>
+    <div class="camera-top"><p><b>${esc(S.adjustTitle)}</b><span class="sub">${esc(det.all ? S.autoFound : S.autoNotFound)}</span></p></div>
     <div class="adjust-stage"><canvas></canvas></div>
     <div class="camera-bottom">
-      <button class="btn" data-a="retake">${esc(S.retake)}</button>
-      <button class="btn btn-primary" data-a="ok" style="flex:1">✓ ${esc(S.useThis)}</button>
+      <button type="button" class="btn btn-lg" data-a="retake">${svgIcon('camera')}${esc(S.retake)}</button>
+      <button type="button" class="btn btn-lg btn-primary" data-a="ok" style="flex:1">${svgIcon('check')}${esc(S.useThis)}</button>
     </div>
   </div>`);
   document.body.appendChild(view);
@@ -156,13 +157,13 @@ function openAdjust(photo, det, source, opts) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const s = Math.min(w / photo.width, hh / photo.height) * 0.94;
     fit = { s, ox: (w - photo.width * s) / 2, oy: (hh - photo.height * s) / 2 };
-    g.fillStyle = '#05060f'; g.fillRect(0, 0, w, hh);
+    g.fillStyle = '#090E19'; g.fillRect(0, 0, w, hh);
     g.drawImage(photo, fit.ox, fit.oy, photo.width * s, photo.height * s);
     const sp = pts.map(([x, y]) => [fit.ox + x * s, fit.oy + y * s]);
-    g.strokeStyle = '#f5c66a'; g.lineWidth = 2; g.setLineDash([8, 6]);
+    g.strokeStyle = '#D4B477'; g.lineWidth = 1.5; g.setLineDash([8, 6]);
     g.beginPath(); sp.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke();
     g.setLineDash([]);
-    sp.forEach(([x, y], i) => { handles[i].style.left = x + 'px'; handles[i].style.top = y + 'px'; handles[i].style.borderColor = det.found[i] ? '#5fd3b3' : '#f5c66a'; });
+    sp.forEach(([x, y], i) => { handles[i].style.left = x + 'px'; handles[i].style.top = y + 'px'; handles[i].style.borderColor = det.found[i] ? '#8EC3A7' : '#D4B477'; });
   }
   draw();
   const ro = new ResizeObserver(draw); ro.observe(stage);
@@ -183,7 +184,7 @@ function openAdjust(photo, det, source, opts) {
         const z = 60 / Math.max(0.2, fit.s * 2.5);
         lg.fillStyle = '#000'; lg.fillRect(0, 0, 220, 220);
         lg.drawImage(photo, pts[i][0] - z, pts[i][1] - z, z * 2, z * 2, 0, 0, 220, 220);
-        lg.strokeStyle = '#f5c66a'; lg.lineWidth = 2; lg.beginPath(); lg.moveTo(110, 90); lg.lineTo(110, 130); lg.moveTo(90, 110); lg.lineTo(130, 110); lg.stroke();
+        lg.strokeStyle = '#D4B477'; lg.lineWidth = 2; lg.beginPath(); lg.moveTo(110, 90); lg.lineTo(110, 130); lg.moveTo(90, 110); lg.lineTo(130, 110); lg.stroke();
       };
       const up = () => { loupe.hidden = true; hd.removeEventListener('pointermove', move); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); };
       hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);

@@ -2,15 +2,17 @@
 // Night river, opening ceremony, synchronised krathongs arriving from phones.
 import * as THREE from 'three';
 import {
-  createRenderer, createWater, createSky, createLanterns, createSkyline,
-  createRippleSystem, createSparkles, waveHeight, MOON_DIR, MAX_WATER_LIGHTS, createClock,
+  createRenderer, createWater, createSky, createLanterns, createSkyline, createFarLights,
+  createFireflies, createTemple, floatPose, floatQuat, adaptivePixelRatio, prefersReducedMotion,
+  glowTexture, nightEnvironment, MOON_LIGHT_DIR, PALETTE, createClock,
 } from './scene-env.js';
-import { glowTexture, HOST_COLORS } from './krathong-model.js';
+import { createKrathong, HOST_COLORS, KRATHONG_TOP } from './krathong-model.js';
 import { createFleet } from './krathong-fleet.js';
 import { SignLayer } from './sign-labels.js';
 import { getWish } from './language-data.js';
 import { audio } from './audio.js';
 import { assetFlags } from './assets.js';
+import { svgIcon, svgMark } from './icons.js';
 
 const params = new URLSearchParams(location.search);
 const MAX_KRATHONGS = Number(params.get('max')) || 300;
@@ -21,30 +23,32 @@ const $ = (s) => document.querySelector(s);
 /* ------------------------------------------------------------------ */
 const canvas = $('#stage-canvas');
 // Projectors are usually 1080p: render at 1x and let MSAA smooth the edges.
-const env = createRenderer(canvas, { pixelRatio: Number(params.get('pr')) || 1, bloomStrength: 0.95, bloomScale: 0.4, msaa: 4 });
+const env = createRenderer(canvas, { pixelRatio: Number(params.get('pr')) || 1, bloomStrength: 0.4, bloomScale: 0.4, msaa: Number(params.get('msaa') ?? 4) });
 const { scene, camera, renderer } = env;
-renderer.toneMappingExposure = 0.72;
-scene.fog = new THREE.Fog(0x0b0f2a, 70, 280);
+const reducedMotion = prefersReducedMotion();
+const envMap = nightEnvironment(renderer);
+scene.fog = new THREE.Fog(PALETTE.mist, 70, 280);
 camera.fov = 40;
 camera.position.set(0, 13, 30);
 camera.lookAt(0, 0, -40);
 camera.updateProjectionMatrix();
 
-const water = createWater({ size: 900, segments: 128, fogNear: 70, fogFar: 270 });
+const water = createWater({ size: 900, segments: 128, fogNear: 70, fogFar: 270, rippleFadeRange: [45, 120] });
 scene.add(water.mesh);
-const sky = createSky({ radius: 620, stars: 1600 });
+const sky = createSky({ radius: 620, stars: 420 });
 scene.add(sky.group);
-const lanterns = createLanterns({ count: 260 });
+const lanterns = createLanterns({ count: 90 });
 scene.add(lanterns.points);
-const skyline = createSkyline({ z: -300 });
+const skyline = createSkyline({ z: -300, gap: [-52, 70] });
 scene.add(skyline.group);
-const ripples = createRippleSystem(scene);
-const sparkles = createSparkles({ count: 120, spread: 50, center: new THREE.Vector3(0, 0, -10) });
-scene.add(sparkles.points);
+scene.add(createTemple({ x: 8, z: -282, width: 116, water }).mesh);
+const fireflies = createFireflies({ count: 40, spread: 70, center: new THREE.Vector3(0, 0, -18), height: 4 });
+scene.add(fireflies.points);
 
-scene.add(new THREE.HemisphereLight(0x7d88d0, 0x1a1420, 0.9));
-const moonLight = new THREE.DirectionalLight(0xc8d4ff, 0.65);
-moonLight.position.copy(MOON_DIR).multiplyScalar(80);
+// a projector washes out blacks, so the ambient is lifted until midtones read from the back of the room
+scene.add(new THREE.HemisphereLight(0x93a7c0, 0x121c1c, 1.3));
+const moonLight = new THREE.DirectionalLight(0xdfe7f2, 1.2);
+moonLight.position.copy(MOON_LIGHT_DIR).multiplyScalar(80);
 scene.add(moonLight);
 
 // River path (CatmullRomCurve3) from the pier to the horizon
@@ -67,7 +71,7 @@ function frameAt(u) {
 /* ---------- river banks ---------- */
 function buildBanks() {
   const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x0a120f, roughness: 1 });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x14231f, roughness: 1 });
   for (const side of [-1, 1]) {
     const pos = []; const idx = [];
     const N = 90; const rows = 6;
@@ -98,10 +102,19 @@ function buildBanks() {
   near.rotation.x = -Math.PI / 2; near.position.set(0, 0.3, 30);
   group.add(near);
   // trees (dark silhouettes)
-  const treeGeo = new THREE.IcosahedronGeometry(1, 1);
+  const treeGeo = new THREE.IcosahedronGeometry(1, 2);
+  {
+    const p = treeGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i); const y = p.getY(i); const z = p.getZ(i);
+      const k = 1 + Math.sin(x * 4.1 + y * 2.3) * 0.1 + Math.sin(z * 5.3 - y * 3.1) * 0.08;
+      p.setXYZ(i, x * k, (y < 0 ? y * 0.55 : y * 0.9) * k, z * k);
+    }
+    treeGeo.computeVertexNormals();
+  }
   const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, 2, 5);
-  const treeM = new THREE.MeshStandardMaterial({ color: 0x07100c, roughness: 1 });
-  const trees = new THREE.InstancedMesh(treeGeo, treeM, 120);
+  const treeM = new THREE.MeshStandardMaterial({ color: 0x10201b, roughness: 1 });
+  const trees = new THREE.InstancedMesh(treeGeo, treeM, 240);
   const trunks = new THREE.InstancedMesh(trunkGeo, treeM, 120);
   const d = new THREE.Object3D();
   for (let i = 0; i < 120; i++) {
@@ -109,10 +122,14 @@ function buildBanks() {
     const { p, n } = frameAt(u);
     const off = halfWidth(u) + 7 + Math.random() * 30;
     const s = 1.2 + Math.random() * 1.6 + u * 2;
-    d.position.set(p.x + n.x * off * side, 2 + s * 0.8, p.z + n.z * off * side);
-    d.scale.set(s, s * (1 + Math.random() * 0.5), s); d.rotation.set(0, Math.random() * 3, 0); d.updateMatrix();
-    trees.setMatrixAt(i, d.matrix);
-    d.position.y = 1; d.scale.set(1, 1, 1); d.updateMatrix();
+    const x = p.x + n.x * off * side; const z = p.z + n.z * off * side;
+    d.position.set(x, 2 + s * 0.8, z);
+    d.scale.set(s, s * (1 + Math.random() * 0.5), s); d.rotation.set(0, Math.random() * 6, 0); d.updateMatrix();
+    trees.setMatrixAt(i * 2, d.matrix);
+    d.position.set(x + (Math.random() - 0.5) * s * 1.4, 2 + s * (0.3 + Math.random() * 0.5), z + (Math.random() - 0.5) * s * 1.4);
+    d.scale.setScalar(s * (0.55 + Math.random() * 0.25)); d.rotation.set(0, Math.random() * 6, 0); d.updateMatrix();
+    trees.setMatrixAt(i * 2 + 1, d.matrix);
+    d.position.set(x, 1, z); d.scale.set(1, 1, 1); d.updateMatrix();
     trunks.setMatrixAt(i, d.matrix);
   }
   group.add(trees, trunks);
@@ -131,8 +148,8 @@ const bankLamps = [];
     const off = halfWidth(u) + 1.2;
     const x = p.x + n.x * off * side; const z = p.z + n.z * off * side;
     const post = new THREE.Mesh(postG, postM); post.position.set(x, 1.3, z); scene.add(post);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffb060, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 }));
-    glow.position.set(x, 2.55, z); glow.scale.setScalar(2.2);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xf2c48a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.2 }));
+    glow.position.set(x, 2.55, z); glow.scale.setScalar(1.1);
     scene.add(glow);
     bankLamps.push({ x, z, glow });
   }
@@ -152,12 +169,12 @@ const bankLamps = [];
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 2.6, 8), wood);
       post.position.set(x, 0.3, z); pier.add(post);
     }
-    const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffc070, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 }));
-    lamp.position.set(x, 1.8, 6.0); lamp.scale.setScalar(2.4);
+    const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xf2c48a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.3 }));
+    lamp.position.set(x, 1.8, 6.0); lamp.scale.setScalar(1.2);
     pier.add(lamp);
   }
   scene.add(pier);
-  const pierLight = new THREE.PointLight(0xffb36b, 6, 18, 1.5);
+  const pierLight = new THREE.PointLight(0xf2c48a, 5, 18, 1.5);
   pierLight.position.set(0, 3, 7);
   scene.add(pierLight);
 }
@@ -165,10 +182,12 @@ const bankLamps = [];
 /* ------------------------------------------------------------------ */
 /* Ceremony state                                                      */
 /* ------------------------------------------------------------------ */
-const look = { ceremony: 0, target: 0, lanterns: 0.08, lanternsTarget: 0.08 };
+const clock = createClock();
+let pushAt = -1;
+const look = { ceremony: 0, target: 0, lanterns: 0.04, lanternsTarget: 0.04 };
 function setCeremonyLook(opened, instant = false) {
   look.target = opened ? 1 : 0;
-  look.lanternsTarget = opened ? 1 : 0.08;
+  look.lanternsTarget = opened ? 0.7 : 0.04;
   if (instant) { look.ceremony = look.target; look.lanterns = look.lanternsTarget; }
   $('#waiting').style.opacity = opened ? '0' : '1';
 }
@@ -179,9 +198,9 @@ function applyLook(dt) {
   water.uniforms.uCeremony.value = c;
   sky.uniforms.uCeremony.value = c;
   lanterns.uniforms.uAmount.value = look.lanterns;
-  lanterns.uniforms.uBright.value = 0.35 + 0.6 * c;
-  renderer.toneMappingExposure = 0.72 + 0.3 * c;
-  for (const b of bankLamps) b.glow.material.opacity = 0.35 + 0.4 * c;
+  lanterns.uniforms.uBright.value = 0.3 + 0.4 * c;
+  renderer.toneMappingExposure = 0.94 + 0.12 * c;
+  for (const b of bankLamps) b.glow.material.opacity = 0.16 + 0.12 * c;
 }
 
 /* ------------------------------------------------------------------ */
@@ -218,16 +237,11 @@ function hash01(str, salt = 0) {
   return ((h >>> 0) % 100000) / 100000;
 }
 
-const fleet = createFleet(scene, MAX_KRATHONGS + 5);
-const signs = new SignLayer(document.body, camera, { refDistance: 30, minScale: 0.7, maxScale: 1.05 });
+const fleet = createFleet(scene, MAX_KRATHONGS + 5, { envMap });
+const signs = new SignLayer(document.body, camera, { refDistance: 30, minScale: 0.7, maxScale: 1.05, nearCount: 12, minTop: 0.3 });
 const floating = [];
 let count = 0;
 
-// host halo (gold glow under the host krathong)
-const hostHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd27a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
-hostHalo.scale.setScalar(6);
-scene.add(hostHalo);
-let hostFlash = 0;
 
 /**
  * @param {object} data  spawn_krathong payload
@@ -241,15 +255,22 @@ function spawnKrathong(data, opt = {}) {
     const oldest = live.filter((f) => !f.isHost).sort((a, b) => a.bornAt - b.bornAt)[0];
     if (oldest) oldest.retiring = true; else return null;
   }
-  const slot = fleet.alloc();
-  if (slot < 0) return null;
   const isHost = !!data.isHost;
-  fleet.setColors(slot, isHost ? { ...HOST_COLORS, ...(data.colors || {}) } : data.colors);
+  let slot = -1; let model = null;
+  if (isHost) {
+    model = createKrathong({ colors: data.colors, isHost: true, sign: false, smoke: 0, envMap });
+    scene.add(model.group);
+  } else {
+    slot = fleet.alloc();
+    if (slot < 0) return null;
+    fleet.setColors(slot, data.colors);
+  }
   const id = String(data.id);
   const speed = (1 / LAP_SECONDS) * (0.88 + hash01(id, 1) * 0.24);
   const elapsed = opt.elapsed || 0;
   const f = {
-    data, slot, isHost, id,
+    data, slot, model, isHost, id,
+    nx: 0, nz: 0,
     scale: isHost ? 1.5 : 1,
     speed,
     u0: hash01(id, 4) * 0.025,
@@ -270,10 +291,14 @@ function spawnKrathong(data, opt = {}) {
     isHost,
   });
   f.u = loopU(f, performance.now());
+  const p = loopAt(f.u);
+  f.x = p.x; f.z = p.z;
   if (opt.entry) {
-    const p = loopAt(f.u);
-    ripples.spawn(p.x, p.z, { maxScale: 4.5 });
-    ripples.spawn(p.x, p.z, { maxScale: 7, delay: 0.35, life: 3 });
+    if (document.hidden) f.entry = 1;
+    else if (!reducedMotion) {
+      water.splash(p.x, p.z, { radius: 3.4, life: 2.8, strength: 1, wavelength: 0.34 });
+      water.splash(p.x, p.z, { radius: 6, life: 3.8, delay: 0.45, strength: 0.55, wavelength: 0.46 });
+    }
     audio.chime();
   }
   return f;
@@ -283,7 +308,8 @@ function spawnKrathong(data, opt = {}) {
  * Position along the loop from wall-clock age only (frame-rate independent):
  * a quick glide out from the pier for the first seconds, then a slow drift.
  */
-const GLIDE_T = 6.5; const GLIDE_GAIN = 12;
+// reduced motion keeps the same glide distance (GAIN * T / 2) but spreads it over a slower, longer glide
+const GLIDE_T = reducedMotion ? 18 : 6.5; const GLIDE_GAIN = 78 / GLIDE_T;
 function loopU(f, nowMs) {
   const age = Math.max(0, (nowMs - f.born) / 1000);
   const a = Math.min(age, GLIDE_T);
@@ -292,18 +318,18 @@ function loopU(f, nowMs) {
 }
 
 function removeKrathong(f) {
-  fleet.release(f.slot);
+  if (f.model) { scene.remove(f.model.group); f.model.dispose(); } else fleet.release(f.slot);
   signs.remove(f.id);
   floating.splice(floating.indexOf(f), 1);
 }
 
 const mat4 = new THREE.Matrix4();
 const quat = new THREE.Quaternion();
-const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const posV = new THREE.Vector3();
 const sclV = new THREE.Vector3();
 const anchors = [];
-const lightList = [];
+const lampLights = [];
+const ROCK = reducedMotion ? 0.4 : 1.8;
 
 function updateKrathongs(t, dt) {
   const n = floating.length;
@@ -323,7 +349,7 @@ function updateKrathongs(t, dt) {
       }
     }
   }
-  anchors.length = 0; lightList.length = 0;
+  anchors.length = 0;
   const nowMs = performance.now();
   for (let i = floating.length - 1; i >= 0; i--) {
     const f = floating[i];
@@ -339,64 +365,48 @@ function updateKrathongs(t, dt) {
     const lat = f.lane + f.push;
     const x = L.x + nx * lat; const z = L.z + nz * lat;
     f.x = x; f.z = z;
-    const y = waveHeight(x, z, t) + Math.sin(t * 1.4 + f.phase) * 0.07 - (1 - f.entry) * 0.6;
-    const pop = f.entry < 1 ? 1 + Math.sin(f.entry * Math.PI) * 0.25 : 1;
+    const y = floatPose(f, x, z, t * water.motion, dt, ROCK) - (1 - f.entry) * 0.6;
+    const pop = f.entry < 1 && !reducedMotion ? 1 + Math.sin(f.entry * Math.PI) * 0.25 : 1;
     const sc = f.scale * Math.min(1, f.entry * 1.4) * pop * Math.max(0, f.retire);
-    euler.set(Math.sin(t * 0.9 + f.phase) * 0.045, Math.atan2(L.tx, L.tz) + Math.sin(t * 0.15 + f.phase) * 0.6, Math.cos(t * 1.1 + f.phase) * 0.06);
-    quat.setFromEuler(euler);
-    mat4.compose(posV.set(x, y, z), quat, sclV.set(sc, sc, sc));
-    fleet.setMatrix(f.slot, mat4);
-    const vis = f.entry * Math.max(0, f.retire);
-    anchors.push({ id: f.id, x, y: y + 1.25 * f.scale + 0.25, z, alpha: vis < 1 ? vis : 1, scale: f.isHost ? 1.2 : 1 });
-    const dcx = x - camera.position.x; const dcz = z - camera.position.z;
-    lightList.push({ x, y: 0, z, w: (f.isHost ? 1.6 : 1.05) * vis, d: dcx * dcx + dcz * dcz });
-    if (f.isHost) {
-      hostHalo.position.set(x, y + 0.5, z);
-      hostHalo.material.opacity = 0.16 * vis + hostFlash * 0.5;
-      hostHalo.scale.setScalar(6 + hostFlash * 10);
+    floatQuat(quat, f, Math.atan2(L.tx, L.tz) + (reducedMotion ? 0 : Math.sin(t * 0.15 + f.phase) * 0.6));
+    if (f.model) {
+      f.model.group.position.set(x, y, z);
+      f.model.group.quaternion.copy(quat);
+      f.model.group.scale.setScalar(sc);
+      f.model.update(t, dt);
+    } else {
+      fleet.setMatrix(f.slot, mat4.compose(posV.set(x, y, z), quat, sclV.set(sc, sc, sc)));
     }
+    const vis = f.entry * Math.max(0, f.retire);
+    anchors.push({ id: f.id, x, y: y + KRATHONG_TOP * f.scale + 0.2, z, alpha: vis < 1 ? vis : 1, scale: f.isHost ? 1.2 : 1 });
   }
-  if (hostFlash > 0) hostFlash = Math.max(0, hostFlash - dt * 0.5);
-  if (!floating.some((f) => f.isHost)) hostHalo.material.opacity = 0;
   fleet.commit(t);
   signs.update(anchors);
-  // water reflections: nearest krathongs + a few lamps
-  lightList.sort((a, b) => a.d - b.d);
-  const wl = lightList.length > MAX_WATER_LIGHTS - 6 ? lightList.slice(0, MAX_WATER_LIGHTS - 6) : lightList;
-  for (let i = 0; i < 6; i++) wl.push({ x: bankLamps[i].x, y: 0, z: bankLamps[i].z, w: 0.4 + 0.25 * look.ceremony });
-  water.setLights(wl);
+  for (let i = 0; i < 6; i++) {
+    const lamp = (lampLights[i] ||= { x: bankLamps[i].x, y: 0, z: bankLamps[i].z, w: 0 });
+    lamp.w = 0.35 + 0.2 * look.ceremony;
+  }
+  water.setLights(lampLights);
 }
 
-/* ---------- far-away krathong lights drifting down the river (decoration) ---------- */
 const farLights = (() => {
-  const N = 90;
-  const pos = new Float32Array(N * 3); const seed = new Float32Array(N);
-  for (let i = 0; i < N; i++) seed[i] = Math.random();
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-  geo.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
-  const u = { uScale: { value: 300 }, uAmount: { value: 0 } };
-  const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
-    uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute float seed; uniform float uScale; uniform float uAmount; varying float vA;
-      void main(){ vA = step(seed, uAmount); vec4 mv = modelViewMatrix * vec4(position,1.); gl_PointSize = uScale / -mv.z; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying float vA; void main(){ if (vA < .5) discard; vec2 q = gl_PointCoord - .5; float a = exp(-dot(q,q)*22.); gl_FragColor = vec4(vec3(1.,.66,.3)*a, a); }`,
-  }));
-  pts.frustumCulled = false;
-  scene.add(pts);
-  return {
-    update(t) {
-      for (let i = 0; i < N; i++) {
-        const k = (seed[i] + t * 0.004 * (0.6 + seed[i])) % 1;
-        const uu = 0.42 + k * 0.55;
-        const { p, n } = frameAt(uu);
-        const off = (seed[(i * 7) % N] - 0.5) * halfWidth(uu) * 1.3;
-        pos[i * 3] = p.x + n.x * off; pos[i * 3 + 1] = 0.25; pos[i * 3 + 2] = p.z + n.z * off;
-      }
-      geo.attributes.position.needsUpdate = true;
-      u.uAmount.value = look.ceremony;
+  const N = 128; const U0 = 0.4; const U1 = 0.98;
+  const lut = new Float32Array(N * 5);
+  for (let i = 0; i < N; i++) {
+    const u = U0 + (i / (N - 1)) * (U1 - U0);
+    const { p, n } = frameAt(u);
+    lut.set([p.x, p.z, n.x, n.z, halfWidth(u)], i * 5);
+  }
+  const lights = createFarLights({
+    count: 170, speed: 0.004, scale: 560, fadeNear: 80, fadeFar: 300,
+    place(alongUnit, laneSigned, out) {
+      const o = Math.min(N - 1, Math.floor(alongUnit * N)) * 5;
+      const off = laneSigned * lut[o + 4] * 0.7;
+      out.x = lut[o] + lut[o + 2] * off; out.z = lut[o + 1] + lut[o + 3] * off;
     },
-  };
+  });
+  scene.add(lights.group);
+  return { update(t) { lights.update(t); lights.uniforms.uAmount.value = 0.3 + 0.7 * look.ceremony; } };
 })();
 
 /* ------------------------------------------------------------------ */
@@ -410,16 +420,16 @@ function setCount(n) {
 function feed(data) {
   const wish = getWish(data.selectedWishId);
   const learnTh = data.languageMode === 'JP_TO_TH';
-  const name = data.displayName || (data.isHost ? 'พิธีกร · 司会' : '🪷');
+  const name = data.displayName || (data.isHost ? 'พิธีกร · 司会' : 'ผู้ร่วมงาน · 参加者');
   const wishTx = wish ? (learnTh ? wish.th : wish.ja) : (data.customWish || '');
   const el = document.createElement('div');
   el.className = 'feed-item';
-  const lotus = document.createElement('span'); lotus.className = 'lotus'; lotus.textContent = '🪷';
+  const mark = document.createElement('span'); mark.innerHTML = svgMark(30);
   const box = document.createElement('div'); box.style.minWidth = '0';
   const n = document.createElement('div'); n.className = 'n'; n.textContent = name;
   const w = document.createElement('div'); w.className = 'w'; w.textContent = wishTx;
   box.append(n, w);
-  el.append(lotus, box);
+  el.append(mark.firstElementChild, box);
   const list = $('#feed');
   list.appendChild(el);
   while (list.children.length > 4) list.firstElementChild.remove();
@@ -437,12 +447,14 @@ function showLesson(lesson) {
   if (!w) { box.classList.remove('on'); return; }
   box.innerHTML = '';
   const make = (cls, text, tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
-  box.append(make('cat', `${w.icon} ${w.category.th} · ${w.category.ja}`));
+  const cat = make('cat', `${w.category.th} · ${w.category.ja}`);
+  cat.insertAdjacentHTML('afterbegin', svgIcon(w.id, 28));
+  box.append(cat);
   const cols = make('cols', '');
   const th = make('col', '');
   th.append(make('lbl', 'ภาษาไทย · タイ語'), make('tx th', w.th), make('rd', w.thPhonetic));
   const ja = make('col', '');
-  ja.append(make('lbl', 'ภาษาญี่ปุ่น · 日本語'), make('tx ja', w.ja), make('kn', w.jaKana), make('rd', w.romaji));
+  ja.append(make('lbl', 'ภาษาญี่ปุ่น · 日本語'), make('tx ja', w.ja), make('kn ja', w.jaKana), make('rd', w.romaji));
   cols.append(th, ja);
   box.append(cols, make('en', w.en));
   box.classList.add('on');
@@ -464,12 +476,11 @@ function openCeremony(hostData) {
   opened = true;
   $('#waiting').style.opacity = '0';
   const f = spawnKrathong({ ...hostData, isHost: true }, { entry: true, ceremony: true });
+  if (f) { pushAt = clock.elapsedTime; hostAt.set(f.x, 0, f.z); }
   setTimeout(() => {
     const pos = f ? { x: f.x, z: f.z } : { x: 0, z: -12 };
-    hostFlash = 1;
-    water.ripple(pos.x, pos.z, 1);
-    ripples.spawn(pos.x, pos.z, { color: 0xffd27a, maxScale: 14, life: 4 });
-    ripples.spawn(pos.x, pos.z, { color: 0xffd27a, maxScale: 22, life: 5, delay: 0.5 });
+    f?.model?.flash();
+    if (!document.hidden) water.ceremonyRipple(pos.x, pos.z, reducedMotion ? 0.5 : 1);
     setCeremonyLook(true);
     showBanner();
     audio.fanfare();
@@ -510,6 +521,7 @@ if (socket) {
   socket.on('remove_krathong', ({ id }) => { const f = floating.find((x) => x.id === id); if (f) { f.retiring = true; f.retire = Math.min(f.retire, 0.4); } });
   socket.on('river_clear', () => floating.forEach((f) => { if (!f.isHost) f.retiring = true; }));
   socket.on('river_reset', () => { floating.forEach((f) => { f.retiring = true; }); opened = false; setCeremonyLook(false); if (audioStarted) audio.setMode('calm'); showLesson(null); });
+  audio.onMusicFail = () => socket.emit('bgm_failed');
   socket.on('bgm_changed', async () => { await audio.reloadBgm(); if (audioStarted) audio.setMode(look.target ? 'festival' : 'calm'); });
   socket.on('lesson', showLesson);
   socket.on('join_url', ({ url }) => refreshQr(url));
@@ -533,7 +545,7 @@ if (socket) {
 let audioStarted = false;
 async function start() {
   $('#start').hidden = true;
-  try { await audio.init(); audioStarted = true; audio.setMode(look.target ? 'festival' : 'calm'); } catch (e) { console.warn(e); }
+  try { await audio.init(); await audio.reloadBgm(); audioStarted = true; audio.setMode(look.target ? 'festival' : 'calm'); } catch (e) { console.warn(e); }
   try { await document.documentElement.requestFullscreen?.(); } catch { /* user can press F */ }
 }
 $('#start').addEventListener('click', start);
@@ -541,7 +553,7 @@ if (new URLSearchParams(location.search).get('autostart') === '1') $('#start').h
 
 let demoTimer = 0;
 const DEMO_NAMES = ['ทานากะ', 'ซาโต้', 'ソムチャイ', 'プロイ', 'ยามาดะ', 'ナッタポン', 'ซากุระ', 'シリポーン'];
-const DEMO_COLORS = [['#2E7D32', '#FF8F00', '#D84315', '#FDD835'], ['#1565C0', '#AB47BC', '#EC407A', '#FFEE58'], ['#00897B', '#FFB300', '#F4511E', '#FFF59D'], ['#6D4C41', '#E91E63', '#9C27B0', '#FFD54F']];
+const DEMO_COLORS = [['#5B7F45', '#8DAA5B', '#3E6B3A', '#E9A23B'], ['#254039', '#D98BA0', '#3E6B3A', '#EFE9DA'], ['#3E6B3A', '#E9A23B', '#254039', '#D9782D'], ['#5B7F45', '#EFE9DA', '#3E5BA9', '#D98BA0'], ['#254039', '#C9A55C', '#8DAA5B', '#9E2B25']];
 function demoKrathong(i) {
   const c = DEMO_COLORS[i % DEMO_COLORS.length];
   const wishIds = ['research_fast', 'study_well', 'good_health', 'happiness', 'success'];
@@ -557,7 +569,10 @@ function toggleDemo() {
   let i = 0;
   demoTimer = setInterval(() => { const k = demoKrathong(i++); spawnKrathong(k, { entry: true }); feed(k); setCount(count + 1); }, Number(params.get('demoMs')) || 2600);
 }
-if (new URLSearchParams(location.search).get('demo') === '1') setTimeout(toggleDemo, 500);
+if (new URLSearchParams(location.search).get('demo') === '1') {
+  const begin = () => setTimeout(toggleDemo, 500);
+  if (socket) socket.once('river_snapshot', begin); else begin();
+}
 
 let cursorTimer = 0;
 window.addEventListener('mousemove', () => {
@@ -578,33 +593,55 @@ window.addEventListener('keydown', (e) => {
 /* ------------------------------------------------------------------ */
 /* Loop                                                                */
 /* ------------------------------------------------------------------ */
-const clock = createClock();
-let fpsAcc = 0; let fpsFrames = 0;
+const governor = adaptivePixelRatio(renderer, env.resize, { min: 0.6, step: 0.15, fps: 45 });
+
+const camPos = new THREE.Vector3(); const camLook = new THREE.Vector3();
+const pushPos = new THREE.Vector3(); const pushLook = new THREE.Vector3(); const hostAt = new THREE.Vector3(0, 0, 0);
+const PUSH = { in: 4.5, hold: 8.5, out: 5 };
+const smooth = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+function aimCamera(t, dt) {
+  camPos.set(reducedMotion ? 0 : Math.sin(t * 0.05) * 1.2, 13 + (reducedMotion ? 0 : Math.sin(t * 0.07) * 0.3), 30);
+  camLook.set(0, 0, -40);
+  if (pushAt >= 0 && !reducedMotion) {
+    const s = t - pushAt;
+    const w = smooth(s / PUSH.in) * (1 - smooth((s - PUSH.hold) / PUSH.out)) * 0.86;
+    const host = floating.find((f) => f.isHost);
+    if (host) hostAt.lerp(pushLook.set(host.x, 0, host.z), Math.min(1, dt * 1.5));
+    camPos.lerp(pushPos.set(hostAt.x * 0.5, 5.4, hostAt.z + 15), w);
+    camLook.lerp(pushLook.set(hostAt.x, 0.8, hostAt.z - 4), w);
+    if (s > PUSH.hold + PUSH.out) pushAt = -1;
+  }
+  camera.position.copy(camPos);
+  camera.lookAt(camLook);
+  camera.updateMatrixWorld();
+}
+
+// A hidden tab gets no frames, so fades and arrivals queue up. On return, converge at once instead of
+// playing the backlog: finish every retiring krathong, snap long-overdue arrivals, drop stale ripples.
+function converge() {
+  const now = performance.now();
+  for (const f of [...floating]) {
+    if (f.retiring) removeKrathong(f);
+    else if (f.entry < 1 && now - f.born > 1500) f.entry = 1;
+  }
+  water.clearRipples();
+  clock.getDelta();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) converge(); });
+
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.elapsedTime;
-  water.update(t); sky.update(t); lanterns.update(t); sparkles.update(t);
-  ripples.update(dt);
+  water.update(t); sky.update(t); lanterns.update(t); fireflies.update(t);
   applyLook(dt);
   farLights.update(t);
-  // gentle camera drift (update before projecting the wish cards)
-  camera.position.x = Math.sin(t * 0.05) * 1.2;
-  camera.position.y = 13 + Math.sin(t * 0.07) * 0.3;
-  camera.lookAt(0, 0, -40);
-  camera.updateMatrixWorld();
+  aimCamera(t, dt);
   updateKrathongs(t, dt);
   env.render();
-  // adaptive quality: lower the render resolution if the projector PC is slow
-  fpsAcc += dt; fpsFrames++;
-  if (fpsAcc > 3) {
-    const fps = fpsFrames / fpsAcc;
-    const pr = renderer.getPixelRatio();
-    if (fps < 45 && pr > 0.6) { renderer.setPixelRatio(Math.max(0.6, pr - 0.15)); env.resize(); }
-    fpsAcc = 0; fpsFrames = 0;
-  }
+  governor.tick(dt);
 }
 frame();
 window.addEventListener('resize', env.resize);
-window.__stage = { spawnKrathong, openCeremony, floating, toggleDemo, renderer, signs };
+window.__stage = { spawnKrathong, openCeremony, floating, toggleDemo, renderer, signs, env, scene, water, sky, fleet, converge };
 assetFlags(); // warm the optional-asset lookup

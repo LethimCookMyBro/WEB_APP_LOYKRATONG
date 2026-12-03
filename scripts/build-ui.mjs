@@ -1,6 +1,3 @@
-// Builds the React + Astryx pages (ui/*.jsx) into public/app/.
-// The output is committed, so the server needs no build step and the event
-// does not depend on any CDN. Usage: npm run build:ui  (add --watch to rebuild)
 import * as esbuild from 'esbuild';
 import { rmSync } from 'node:fs';
 
@@ -19,8 +16,6 @@ const options = {
   jsx: 'automatic',
   // three.js is served from node_modules through the page's import map
   external: ['three', 'three/addons/*'],
-  loader: { '.woff2': 'file', '.woff': 'file' },
-  assetNames: 'assets/[name]-[hash]',
   chunkNames: 'chunks/[name]-[hash]',
   define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"' },
   legalComments: 'linked',

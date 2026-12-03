@@ -1,5 +1,5 @@
 // audio.js — music + sound effects.
-// Background music: a song uploaded by the host (/api/bgm) or
+// Background music: a YouTube song the host picked (stage only) or
 // /assets/audio/bgm-loykrathong.mp3 if present. Otherwise an ORIGINAL Thai-style
 // piece is synthesised with Web Audio (ranat-like melody, gong-circle ostinato,
 // ching/chap, drum, water ambience). It does not reproduce any existing song.
@@ -8,6 +8,46 @@ const SCALE = [0, 2, 4, 7, 9]; // major pentatonic degrees
 const ROOT = 220; // A3
 
 import { assetFlags } from './assets.js';
+
+let youtubeApi = null;
+const loadYoutubeApi = () => youtubeApi ||= new Promise((resolve, reject) => {
+  if (window.YT?.Player) { resolve(window.YT); return; }
+  window.onYouTubeIframeAPIReady = () => resolve(window.YT);
+  const s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  s.onerror = () => { youtubeApi = null; reject(new Error('youtube_api')); };
+  document.head.append(s);
+});
+
+/** A looping YouTube video used for its sound. Its audio cannot pass through Web Audio, so the level is set on the player. */
+class YoutubeMusic {
+  constructor(id, onFail) {
+    this.level = 0; this.volume = 1; this.playing = false; this.ready = false;
+    this.frame = document.createElement('iframe');
+    this.frame.className = 'yt-music';
+    this.frame.title = 'music';
+    this.frame.tabIndex = -1;
+    this.frame.setAttribute('aria-hidden', 'true');
+    this.frame.allow = 'autoplay; encrypted-media';
+    // the site sends no-referrer, and YouTube refuses to play embeds that arrive without one
+    this.frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    this.frame.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&controls=0&disablekb=1&playsinline=1&loop=1&playlist=${id}&rel=0&origin=${encodeURIComponent(location.origin)}`;
+    document.body.append(this.frame);
+    loadYoutubeApi().then((YT) => {
+      if (!this.frame.isConnected) return;
+      this.player = new YT.Player(this.frame, { events: { onReady: () => { this.ready = true; this.sync(); }, onError: (e) => { console.warn('YouTube music error', e.data); onFail(); } } });
+    }, onFail);
+  }
+  play(level) { this.level = level; this.playing = true; this.sync(); }
+  pause() { this.playing = false; this.sync(); }
+  setVolume(v) { this.volume = v; this.sync(); }
+  sync() {
+    if (!this.ready) return;
+    this.player.setVolume(Math.round(this.level * this.volume * 100));
+    if (this.playing) this.player.playVideo(); else this.player.pauseVideo();
+  }
+  destroy() { this.player?.destroy(); this.frame.remove(); }
+}
 
 export class AudioEngine {
   constructor() {
@@ -19,6 +59,8 @@ export class AudioEngine {
     this.step = 0;
     this.melodyPos = 7;
     this.bgmEl = null;
+    this.yt = null;
+    this.onMusicFail = null;
     this.chimeBuf = null;
     this.volume = 0.8;
   }
@@ -37,7 +79,6 @@ export class AudioEngine {
     if (this.ctx.state === 'suspended') await this.ctx.resume();
     // optional assets
     const flags = await assetFlags();
-    this.useBgm(flags.bgmUrl || null);
     if (flags.chime) {
       try {
         const buf = await (await fetch('/assets/audio/splash-chime.mp3')).arrayBuffer();
@@ -46,11 +87,21 @@ export class AudioEngine {
     }
   }
 
-  /** Switch the recorded background music (null = use the generated music). */
-  useBgm(url) {
+  /** Switch the recorded background music: { youtube } or { url }, null = use the generated music. */
+  useBgm(src) {
     if (this.bgmEl) { this.bgmEl.pause(); this.bgmEl.src = ''; this.bgmEl = null; }
-    if (!url || !this.ctx) return;
-    this.bgmEl = new Audio(url);
+    this.yt?.destroy(); this.yt = null;
+    if (!src || !this.ctx) return;
+    if (src.youtube) {
+      this.yt = new YoutubeMusic(src.youtube, () => {
+        this.yt?.destroy(); this.yt = null;
+        this.setMode(this.mode);
+        this.onMusicFail?.();
+      });
+      this.yt.setVolume(this.volume);
+      return;
+    }
+    this.bgmEl = new Audio(src.url);
     this.bgmEl.loop = true;
     this.bgmEl.crossOrigin = 'anonymous';
     this.bgmGain = this.ctx.createGain();
@@ -58,13 +109,12 @@ export class AudioEngine {
     this.ctx.createMediaElementSource(this.bgmEl).connect(this.bgmGain).connect(this.master);
   }
 
-  /** Called when the host uploads / removes a song. */
+  /** Loads the current song. Only the stage calls this, so phones never open a YouTube player. */
   async reloadBgm() {
     let flags = {};
-    try { flags = await (await fetch('/api/assets', { cache: 'no-store' })).json(); } catch { /* keep current */ }
-    const url = flags.bgmUrl ? `${flags.bgmUrl}${flags.bgmUrl.includes('?') ? '&' : '?'}v=${Date.now()}` : null;
-    this.useBgm(url);
-    if (!url) { clearInterval(this.timer); this.timer = null; }
+    try { flags = await (await fetch('/api/assets', { cache: 'no-store' })).json(); } catch { /* falls back to the generated music */ }
+    this.useBgm(flags.bgmYoutube ? { youtube: flags.bgmYoutube } : flags.bgmUrl ? { url: flags.bgmUrl } : null);
+    clearInterval(this.timer); this.timer = null;
   }
 
   makeReverb() {
@@ -87,6 +137,7 @@ export class AudioEngine {
 
   setVolume(v) {
     this.volume = v;
+    this.yt?.setVolume(v);
     if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.3);
   }
 
@@ -185,11 +236,18 @@ export class AudioEngine {
   setMode(mode) {
     if (!this.ctx) return;
     this.mode = mode;
-    if (this.bgmEl) {
+    if (this.bgmEl || this.yt) {
       // recorded music: quieter before the ceremony, full afterwards
       clearInterval(this.timer); this.timer = null;
+      const level = mode === 'calm' ? 0.25 : 0.9;
+      if (this.yt) {
+        if (mode === 'off') { this.yt.pause(); return; }
+        this.yt.play(level);
+        this.startAmbience();
+        return;
+      }
       if (mode === 'off') { this.bgmEl.pause(); return; }
-      this.bgmGain.gain.setTargetAtTime(mode === 'calm' ? 0.25 : 0.9, this.ctx.currentTime, 1.5);
+      this.bgmGain.gain.setTargetAtTime(level, this.ctx.currentTime, 1.5);
       this.bgmEl.play().catch(() => {});
       this.startAmbience();
       return;

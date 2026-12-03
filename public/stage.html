@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Loy Krathong Stage</title>
-<link rel="icon" href="/assets/lotus.svg">
+<meta name="theme-color" content="#090E19">
+<title>ลอยกระทง · Stage</title>
+<link rel="icon" href="/assets/mark.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Mitr:wght@300;400;500&family=Noto+Sans+JP:wght@400;500&family=Noto+Sans+Thai+Looped:wght@400;600&family=Noto+Sans+Thai:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=Trirong:wght@400;500;600&family=Shippori+Mincho:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Klee+One:wght@400;600&family=Noto+Sans+Thai+Looped:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/style.css">
 <script type="importmap">
 { "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/addons/" } }
@@ -16,26 +17,26 @@
 <body class="stage-body">
   <canvas id="stage-canvas"></canvas>
   <div class="stage-hud" id="hud">
-    <div class="stage-title">
-      <img src="/assets/lotus.svg" alt="">
-      <div><div class="t">ลอยกระทง</div><div class="s">ロイクラトン · Loy Krathong</div></div>
+    <div class="stage-title shade" data-sign-avoid>
+      <svg class="mark" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19.5h22"/><path d="M6.5 19.5c1.4 4.3 5.2 6.3 9.5 6.3s8.1-2 9.5-6.3"/><path d="M8 19.5c.2-2.2 1.3-3.9 3.2-5 .4 2 .2 3.6-.8 5M24 19.5c-.2-2.2-1.3-3.9-3.2-5-.4 2-.2 3.6.8 5"/><path d="M16 19.5c-2.6-1.9-2.8-5 0-7.4 2.8 2.4 2.6 5.5 0 7.4zM12.3 19.5c-.6-2.2 0-4.2 1.7-5.6M19.7 19.5c.6-2.2 0-4.2-1.7-5.6"/><path d="M16 12V9.6"/><path class="mk-flame" d="M16 3.4c1.6 1.8 1.8 3.4 0 4.6-1.8-1.2-1.6-2.8 0-4.6z" fill="currentColor" stroke="none"/><path class="mk-water" d="M10 29h4M18 29h4" opacity=".4"/></svg>
+      <div><div class="t">ลอยกระทง</div><div class="s" lang="ja">ロイクラトン</div></div>
     </div>
-    <div class="stage-counter"><b id="count">0</b><span>กระทงที่ลอยแล้ว · 流したクラトン</span></div>
-    <div class="stage-banner" id="banner"><div class="b1">พิธีเปิดงานลอยกระทง</div><div class="b2">ロイクラトン 開幕</div></div>
-    <div class="stage-waiting" id="waiting">รอพิธีเปิดจากพิธีกร…<small>まもなく開会します</small></div>
-    <div class="stage-feed" id="feed"></div>
-    <div class="stage-qr" id="qr">
-      <img id="qrImg" alt="QR">
-      <div class="q">สแกนเพื่อร่วมลอยกระทง<small>QRで参加しよう</small><div class="url" id="qrUrl"></div></div>
+    <div class="stage-counter shade" data-sign-avoid><b id="count">0</b><span>กระทงที่ลอยแล้ว<span lang="ja">流したクラトン</span></span></div>
+    <div class="stage-banner" id="banner"><div class="b1">พิธีเปิดงานลอยกระทง</div><div class="b2" lang="ja">ロイクラトン 開幕</div><div class="rule"></div></div>
+    <div class="stage-waiting shade" id="waiting">รอพิธีเปิดจากพิธีกร<small lang="ja">まもなく開会します</small></div>
+    <div class="stage-feed shade" id="feed" aria-live="polite" data-sign-avoid></div>
+    <div class="stage-qr" id="qr" data-sign-avoid>
+      <img id="qrImg" src="/qr.svg" alt="QR">
+      <div class="q">สแกนเพื่อร่วมลอยกระทง<small lang="ja">QRで参加しよう</small><div class="url" id="qrUrl"></div></div>
     </div>
     <div class="stage-lesson" id="lesson"></div>
   </div>
   <div class="stage-start" id="start">
     <div class="box">
-      <img src="/assets/lotus.svg" alt="">
+      <svg class="mark" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19.5h22"/><path d="M6.5 19.5c1.4 4.3 5.2 6.3 9.5 6.3s8.1-2 9.5-6.3"/><path d="M8 19.5c.2-2.2 1.3-3.9 3.2-5 .4 2 .2 3.6-.8 5M24 19.5c-.2-2.2-1.3-3.9-3.2-5-.4 2-.2 3.6.8 5"/><path d="M16 19.5c-2.6-1.9-2.8-5 0-7.4 2.8 2.4 2.6 5.5 0 7.4zM12.3 19.5c-.6-2.2 0-4.2 1.7-5.6M19.7 19.5c.6-2.2 0-4.2-1.7-5.6"/><path d="M16 12V9.6"/><path class="mk-flame" d="M16 3.4c1.6 1.8 1.8 3.4 0 4.6-1.8-1.2-1.6-2.8 0-4.6z" fill="currentColor" stroke="none"/><path class="mk-water" d="M10 29h4M18 29h4" opacity=".4"/></svg>
       <div class="h1">คลิกเพื่อเริ่มจอแสดงผล</div>
-      <div class="muted" style="font-family:var(--font-ja)">クリックして開始（音声とフルスクリーン）</div>
-      <div class="muted small" style="margin-top:8px">F = เต็มจอ · M = ปิด/เปิดเสียง · Q = QR ใหญ่ · L = ป้ายชื่อ · H = ซ่อนข้อความ · D = โหมดทดสอบ</div>
+      <div class="ja" lang="ja">クリックして開始（音声とフルスクリーン）</div>
+      <div class="keys"><span><kbd>F</kbd>เต็มจอ</span><span><kbd>M</kbd>เปิดหรือปิดเสียง</span><span><kbd>Q</kbd>QR ใหญ่</span><span><kbd>L</kbd>ป้ายชื่อ</span><span><kbd>H</kbd>ซ่อนข้อความ</span><span><kbd>D</kbd>โหมดทดสอบ</span></div>
     </div>
   </div>
   <script src="/socket.io/socket.io.js"></script>

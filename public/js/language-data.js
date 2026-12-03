@@ -9,7 +9,6 @@
 export const WISHES = [
   {
     id: 'research_fast',
-    icon: '🔬',
     category: { th: 'งานวิจัย', ja: '研究', en: 'Research' },
     th: 'ขอให้จบวิจัยไวๆ',
     thPhonetic: 'Kho-hai job wi-jai wai-wai',
@@ -20,7 +19,6 @@ export const WISHES = [
   },
   {
     id: 'study_well',
-    icon: '📚',
     category: { th: 'การเรียน', ja: '勉強', en: 'Study' },
     th: 'ขอให้เรียนเก่งๆ',
     thPhonetic: 'Kho-hai rian keng-keng',
@@ -31,7 +29,6 @@ export const WISHES = [
   },
   {
     id: 'good_health',
-    icon: '🌿',
     category: { th: 'สุขภาพ', ja: '健康', en: 'Health' },
     th: 'ขอให้สุขภาพแข็งแรง',
     thPhonetic: 'Kho-hai suk-kha-phap khaeng-raeng',
@@ -42,7 +39,6 @@ export const WISHES = [
   },
   {
     id: 'happiness',
-    icon: '😊',
     category: { th: 'ความสุข', ja: '幸せ', en: 'Happiness' },
     th: 'ขอให้มีความสุขมากๆ',
     thPhonetic: 'Kho-hai mi khwam-suk mak-mak',
@@ -53,7 +49,6 @@ export const WISHES = [
   },
   {
     id: 'success',
-    icon: '🏆',
     category: { th: 'ความสำเร็จ', ja: '成功', en: 'Success' },
     th: 'ขอให้ประสบความสำเร็จ',
     thPhonetic: 'Kho-hai pra-sob khwam-sam-ret',
@@ -639,7 +634,7 @@ export function katakanaReading(kata) {
 
 export const UI = {
   th: {
-    appTitle: 'ลอยกระทง 3 มิติ',
+    appTitle: 'ลอยกระทง',
     connOn: 'ออนไลน์', connOff: 'ออฟไลน์',
     back: 'ย้อนกลับ', next: 'ต่อไป',
     stepName: 'ชื่อ', stepWish: 'คำอธิษฐาน', stepWrite: 'เขียน', stepCapture: 'ตรวจดู', stepSend: 'ส่ง',
@@ -690,6 +685,7 @@ export const UI = {
     useThis: 'ใช้ภาพนี้', processing: 'กำลังประมวลผล…',
     resultTitle: 'ลายมือของคุณ',
     paletteHint: 'เลือกสีกระทง',
+    customColor: 'สีอื่น',
     faintInk: 'แทบไม่เห็นตัวหนังสือ ลองปากกาสีเข้ม ตัวใหญ่ขึ้น หรือที่สว่างกว่านี้',
     zone: { base: 'ฐาน', innerPetal: 'กลีบใน', outerPetal: 'กลีบนอก', flower: 'ดอกไม้' },
     drawTitle: 'เขียนบนจอ', clear: 'ล้าง', done: 'เสร็จ',
@@ -710,7 +706,7 @@ export const UI = {
     tapToSend: 'แตะเพื่อส่ง',
   },
   ja: {
-    appTitle: '3Dロイクラトン',
+    appTitle: 'ロイクラトン',
     connOn: '接続中', connOff: '未接続',
     back: 'もどる', next: 'つぎへ',
     stepName: 'なまえ', stepWish: 'ねがい', stepWrite: '書く', stepCapture: 'かくにん', stepSend: '送る',
@@ -757,6 +753,7 @@ export const UI = {
     useThis: 'この写真を使う', processing: '処理中…',
     resultTitle: 'あなたの字',
     paletteHint: 'クラトンの色を選ぶ',
+    customColor: 'ほかの色',
     faintInk: '字がほとんど見えません。濃いペンで大きく書くか、明るい場所で撮り直してください',
     zone: { base: '台', innerPetal: '内側の花びら', outerPetal: '外側の花びら', flower: '花' },
     drawTitle: '画面に書く', clear: '消す', done: 'できた',

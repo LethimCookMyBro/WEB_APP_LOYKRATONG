@@ -5,6 +5,7 @@
 //    thai-strokes.js — start at the round head, follow the line, then vowel
 //    and tone marks — drawn with a moving pen on 4-line paper. (No official
 //    stroke-order dataset exists for Thai, so this is a guide.)
+import { svgIcon } from './icons.js';
 import { STROKES as BUNDLED } from './data/stroke-data-ja.js';
 import { thaiStrokes, BOX } from './thai-strokes.js';
 
@@ -99,7 +100,7 @@ function jaCell(ch, size) {
     const n = data.n[i];
     let label = null;
     if (n) {
-      label = el('text', { x: n[0], y: n[1], 'font-size': 9, fill: '#e0473a', 'font-weight': 700, 'font-family': 'system-ui,sans-serif', opacity: 0 }, nums);
+      label = el('text', { x: n[0], y: n[1], 'font-size': 9, fill: '#C4532F', 'font-weight': 700, 'font-family': 'system-ui,sans-serif', opacity: 0 }, nums);
       label.textContent = String(i + 1);
     }
     strokes.push({ path: p, label });
@@ -130,7 +131,7 @@ function renderJapanese(container, text, { size }) {
       path.style.transition = 'none';
       path.style.strokeDasharray = `${len} ${len}`;
       path.style.strokeDashoffset = String(len);
-      path.style.stroke = '#e0473a';
+      path.style.stroke = '#C4532F';
       if (label) label.setAttribute('opacity', 0);
     });
   }
@@ -204,11 +205,11 @@ function renderThai(container, text) {
       for (const st of thaiStrokes(c)) {
         const pts = st.map(([x, y]) => [left + (x - (50 - w50 / 2)) * s, lines.base + (y - BOX.base) * s]);
         el('circle', { cx: pts[0][0], cy: pts[0][1], r: 3.2, fill: '#2fa86b', opacity: 0.85 }, starts);
-        ink.push(el('path', { d: toD(pts), fill: 'none', stroke: '#e0473a', 'stroke-width': 4.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, inkG));
+        ink.push(el('path', { d: toD(pts), fill: 'none', stroke: '#C4532F', 'stroke-width': 4.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, inkG));
       }
       prefix += c;
     }
-    pen = el('circle', { r: 5, fill: '#e0473a', stroke: '#fff', 'stroke-width': 1.5, opacity: 0 }, svg);
+    pen = el('circle', { r: 5, fill: '#C4532F', stroke: '#fff', 'stroke-width': 1.5, opacity: 0 }, svg);
   }
   layout();
   if (document.fonts) document.fonts.ready.then(() => { if (svg.isConnected) layout(); });
@@ -216,7 +217,7 @@ function renderThai(container, text) {
   function play(speed = 1) {
     stopAnim();
     stopAnim = animatePaths(ink, pen, { speed, unitsPerSec: 110, gap: 160, done: () => ink.forEach((p) => { p.style.transition = 'stroke .5s'; p.style.stroke = '#2b2118'; }) });
-    ink.forEach((p) => { p.style.stroke = '#e0473a'; });
+    ink.forEach((p) => { p.style.stroke = '#C4532F'; });
   }
   function showAll() {
     stopAnim();
@@ -244,9 +245,9 @@ export function renderPattern(container, { text, script, size = 'md', autoplay =
     b.type = 'button'; b.className = cls; b.innerHTML = label; b.onclick = fn;
     controls.appendChild(b); return b;
   };
-  mk(`<span class="ico">▶</span> ${labels.play || 'Play'}`, () => ctrl.play(1), 'btn btn-sm btn-primary');
-  mk(`<span class="ico">🐢</span> ${labels.slow || 'Slow'}`, () => ctrl.play(0.45));
-  mk(`<span class="ico">◼</span> ${labels.all || 'All'}`, () => ctrl.showAll());
+  mk(`${svgIcon('play', 18)}${labels.play || 'Play'}`, () => ctrl.play(1));
+  mk(`${svgIcon('slow', 18)}${labels.slow || 'Slow'}`, () => ctrl.play(0.45));
+  mk(`${svgIcon('eye', 18)}${labels.all || 'All'}`, () => ctrl.showAll(), 'btn btn-sm btn-quiet');
   box.appendChild(controls);
   if (autoplay) setTimeout(() => ctrl.play(1), 250);
   if (script === 'ja') {
@@ -298,7 +299,7 @@ export function charLesson(svg, ch, script, { onUpdate } = {}) {
       }
       data.s.forEach((d) => el('path', { d, fill: 'none', stroke: '#e4d8c6', 'stroke-width': 7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, ghost));
       const ink = el('g', {}, svg);
-      data.s.forEach((d) => anim.push(el('path', { d, fill: 'none', stroke: '#e0473a', 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, ink)));
+      data.s.forEach((d) => anim.push(el('path', { d, fill: 'none', stroke: '#C4532F', 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, ink)));
       const nums = el('g', {}, ghost);
       data.n.forEach((p, i) => {
         if (!p) return;
@@ -328,7 +329,7 @@ export function charLesson(svg, ch, script, { onUpdate } = {}) {
       // the centre line to trace, and where each stroke starts
       strokes.forEach((st) => el('path', { d: toD(st), fill: 'none', stroke: '#c9b79d', 'stroke-width': 0.8, 'stroke-dasharray': '1.6 1.8', 'stroke-linecap': 'round' }, ghost));
       const inkG = el('g', {}, svg);
-      strokes.forEach((st) => anim.push(el('path', { d: toD(st), fill: 'none', stroke: '#e0473a', 'stroke-width': 4.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, inkG)));
+      strokes.forEach((st) => anim.push(el('path', { d: toD(st), fill: 'none', stroke: '#C4532F', 'stroke-width': 4.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, inkG)));
       strokes.forEach((st, i) => {
         const [x, y] = st[0];
         el('circle', { cx: x, cy: y, r: 3.4, fill: '#2fa86b' }, ghost);
@@ -338,7 +339,7 @@ export function charLesson(svg, ch, script, { onUpdate } = {}) {
           tx.textContent = String(i + 1);
         }
       });
-      pen = el('circle', { r: 3.2, fill: '#e0473a', stroke: '#fff', 'stroke-width': 1, opacity: 0 }, svg);
+      pen = el('circle', { r: 3.2, fill: '#C4532F', stroke: '#fff', 'stroke-width': 1, opacity: 0 }, svg);
     }
     ghost.style.transition = 'opacity .25s';
     ghost.style.opacity = guideOn ? '1' : '0';

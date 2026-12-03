@@ -12,7 +12,7 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
-import { sanitizeKrathong } from './lib/validate.js';
+import { sanitizeKrathong, cleanText, youtubeId } from './lib/validate.js';
 import { WISH_IDS } from './public/js/language-data.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -39,6 +39,7 @@ const state = {
   river: [], // most recent krathongs (for stage reloads)
   floated: 0,
   lesson: null,
+  bgm: null, // { youtube, name }: a YouTube song the host picked; the stage plays its sound
   // PUBLIC_URL wins; on Railway the public domain is provided automatically
   joinUrl: process.env.PUBLIC_URL
     || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}/` : `http://${lanAddress()}:${PORT}/`),
@@ -66,61 +67,17 @@ app.get('/api/config', (req, res) => {
   res.json({ joinUrl: state.joinUrl, opened: state.opened });
 });
 
-// Background music uploaded by the host (kept in memory; re-upload after a server restart).
-// Only upload music you have the rights to play at the event.
-let uploadedBgm = null; // { buf, type, name, at }
-const MAX_BGM_BYTES = 25 * 1024 * 1024;
-const pinOk = (req) => String(req.get('x-host-pin') || '') === HOST_PIN;
-
 app.get('/api/assets', (req, res) => {
   const has = (p) => existsSync(path.join(__dirname, 'public/assets', p));
   const fileBgm = has('audio/bgm-loykrathong.mp3');
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     model: has('models/krathong.glb'),
-    bgm: !!uploadedBgm || fileBgm,
-    bgmUrl: uploadedBgm ? `/api/bgm?v=${uploadedBgm.at}` : fileBgm ? '/assets/audio/bgm-loykrathong.mp3' : null,
-    bgmName: uploadedBgm ? uploadedBgm.name : fileBgm ? 'bgm-loykrathong.mp3' : null,
+    bgmUrl: fileBgm ? '/assets/audio/bgm-loykrathong.mp3' : null,
+    bgmYoutube: state.bgm?.youtube || null,
+    bgmName: state.bgm?.name || (fileBgm ? 'bgm-loykrathong.mp3' : null),
     chime: has('audio/splash-chime.mp3'),
   });
-});
-
-app.get('/api/bgm', (req, res) => {
-  if (!uploadedBgm) return res.status(404).end();
-  const { buf, type } = uploadedBgm;
-  res.setHeader('Content-Type', type);
-  res.setHeader('Accept-Ranges', 'bytes');
-  res.setHeader('Cache-Control', 'no-store');
-  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
-  if (m) {
-    const start = m[1] ? Number(m[1]) : Math.max(0, buf.length - Number(m[2]));
-    const end = m[1] && m[2] ? Math.min(Number(m[2]), buf.length - 1) : buf.length - 1;
-    if (start >= buf.length || start > end) { res.setHeader('Content-Range', `bytes */${buf.length}`); return res.status(416).end(); }
-    res.status(206).setHeader('Content-Range', `bytes ${start}-${end}/${buf.length}`);
-    res.setHeader('Content-Length', end - start + 1);
-    return res.end(buf.subarray(start, end + 1));
-  }
-  res.setHeader('Content-Length', buf.length);
-  res.end(buf);
-});
-
-app.post('/api/bgm', express.raw({ type: () => true, limit: MAX_BGM_BYTES }), (req, res) => {
-  if (!pinOk(req)) return res.status(403).json({ ok: false, error: 'not_host' });
-  const type = String(req.get('content-type') || '');
-  if (!/^audio\/(mpeg|mp3|mp4|aac|x-m4a|m4a|ogg|wav|x-wav|webm)$/.test(type)) return res.status(415).json({ ok: false, error: 'unsupported_type' });
-  if (!Buffer.isBuffer(req.body) || req.body.length < 1000) return res.status(400).json({ ok: false, error: 'empty' });
-  let name = 'music';
-  try { name = decodeURIComponent(String(req.get('x-file-name') || 'music')).replace(/[\u0000-\u001f<>]/g, '').slice(0, 80); } catch { /* keep default */ }
-  uploadedBgm = { buf: req.body, type, name, at: Date.now() };
-  io.to('stage').emit('bgm_changed', { name });
-  res.json({ ok: true, name, bytes: req.body.length });
-});
-
-app.delete('/api/bgm', (req, res) => {
-  if (!pinOk(req)) return res.status(403).json({ ok: false, error: 'not_host' });
-  uploadedBgm = null;
-  io.to('stage').emit('bgm_changed', { name: null });
-  res.json({ ok: true });
 });
 
 // Stroke-order data for any kana / kanji, fetched on demand from KanjiVG
@@ -181,6 +138,9 @@ function clientIp(socket) {
 }
 
 const ipSpawns = new Map(); // ip -> [timestamps]
+const krathongIdBySendKey = new Map();
+const SEND_KEYS_KEPT = 2000;
+let spawnSeq = 0;
 function ipAllowed(ip) {
   const now = Date.now();
   const list = (ipSpawns.get(ip) || []).filter((t) => now - t < 60_000);
@@ -197,7 +157,7 @@ function stats() {
     stages: count('stage'),
     hosts: count('host'),
     floated: state.floated,
-    onRiver: state.river.length,
+    onRiver: state.river.length + (state.hostKrathong ? 1 : 0),
     opened: state.opened,
     opening: state.opening,
   };
@@ -279,15 +239,22 @@ io.on('connection', (socket) => {
   socket.on('spawn_krathong', (payload, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     if (!state.opened) return reply({ ok: false, error: 'ceremony_locked' });
+    const result = sanitizeKrathong(payload, { isHost: false });
+    if (!result.ok) return reply(result);
+    const sendId = payload?.sendId;
+    const sendKey = typeof sendId === 'string' && sendId.length > 0 && sendId.length <= 40 ? `${result.value.id}:${sendId}` : null;
+    if (sendKey && krathongIdBySendKey.has(sendKey)) return reply({ ok: true, id: krathongIdBySendKey.get(sendKey) });
     const now = Date.now();
     if (now - socket.data.lastSpawn < SPAWN_COOLDOWN_MS) return reply({ ok: false, error: 'too_fast' });
     if (!ipAllowed(clientIp(socket))) return reply({ ok: false, error: 'too_fast' });
-    const result = sanitizeKrathong(payload, { isHost: false });
-    if (!result.ok) return reply(result);
     socket.data.lastSpawn = now;
-    const k = { ...result.value, id: `${result.value.id}_${now.toString(36)}`, receivedAt: now };
+    const k = { ...result.value, id: `${result.value.id}_${now.toString(36)}${(++spawnSeq).toString(36)}`, receivedAt: now };
     addToRiver(k);
     state.floated++;
+    if (sendKey) {
+      krathongIdBySendKey.set(sendKey, k.id);
+      if (krathongIdBySendKey.size > SEND_KEYS_KEPT) krathongIdBySendKey.delete(krathongIdBySendKey.keys().next().value);
+    }
     io.to('stage').emit('spawn_krathong', k);
     io.to('host').emit('krathong_added', hostSummary(k));
     broadcastStats();
@@ -363,6 +330,27 @@ io.on('connection', (socket) => {
     io.to('stage').emit('join_url', { url: state.joinUrl });
     reply({ ok: true, joinUrl: state.joinUrl });
   }));
+
+  // only use music you have the rights to play at the event
+  socket.on('set_bgm', hostOnly(async (payload, reply) => {
+    let bgm = null;
+    if (payload.url) {
+      const id = youtubeId(payload.url);
+      if (!id) return reply({ ok: false, error: 'invalid_url' });
+      bgm = { youtube: id, name: `YouTube ${id}` };
+      try {
+        const r = await fetch(`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${id}`, { signal: AbortSignal.timeout(4000) });
+        if (r.status === 401 || r.status === 403) return reply({ ok: false, error: 'not_embeddable' });
+        if (r.status === 400 || r.status === 404) return reply({ ok: false, error: 'not_found' });
+        if (r.ok) bgm.name = cleanText((await r.json()).title, 80) || bgm.name;
+      } catch { /* the server may be offline while the stage is not, so the stage still tries the video */ }
+    }
+    state.bgm = bgm;
+    io.to('stage').emit('bgm_changed', { name: bgm?.name || null });
+    reply({ ok: true, name: bgm?.name || null });
+  }));
+
+  socket.on('bgm_failed', () => { if (socket.data.role === 'stage') io.to('host').emit('bgm_failed'); });
 
   socket.on('stage_control', hostOnly((payload, reply) => {
     const allowed = ['qr_big', 'qr_small', 'music_on', 'music_off', 'volume', 'labels_all', 'labels_near', 'labels_off'];

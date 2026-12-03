@@ -59,3 +59,58 @@ test('ceremony flow over Socket.io', async () => {
     server.kill();
   }
 });
+
+test('a retried send floats one krathong; a new send floats another', async () => {
+  const server = await startServer();
+  const sockets = [];
+  try {
+    const [stage, phone, host] = await Promise.all(['stage', 'participant', 'host'].map(connect));
+    sockets.push(stage, phone, host);
+    await ack(host, 'host_auth', { pin: '4321' });
+    const unlocked = new Promise((resolve) => phone.on('ceremony_state', (s) => s.opened && resolve(s)));
+    await ack(host, 'start_ceremony', { krathong: { displayName: 'ลอยกระทง' } });
+    await unlocked;
+
+    let arrivals = 0;
+    stage.on('spawn_krathong', () => { arrivals++; });
+    const k = { id: 'user_2', languageMode: 'TH_TO_JP', selectedWishId: 'success', handwritingImageBase64: PNG, displayName: 'ソムチャイ', sendId: 'try_1' };
+    const first = await ack(phone, 'spawn_krathong', k);
+    const retry = await ack(phone, 'spawn_krathong', k);
+    assert.equal(first.ok, true);
+    assert.equal(retry.ok, true);
+    assert.equal(retry.id, first.id);
+    const again = await ack(phone, 'spawn_krathong', { ...k, sendId: 'try_2' });
+    assert.equal(again.ok, true);
+    assert.notEqual(again.id, first.id);
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(arrivals, 2);
+  } finally {
+    sockets.forEach((s) => s.close());
+    server.kill();
+  }
+});
+
+test('only the host picks the song, only YouTube links pass, and only the stage reports a failed song', async () => {
+  const server = await startServer();
+  const sockets = [];
+  try {
+    const [stage, phone, host] = await Promise.all(['stage', 'participant', 'host'].map(connect));
+    sockets.push(stage, phone, host);
+    assert.equal((await ack(phone, 'set_bgm', { url: 'https://youtu.be/dQw4w9WgXcQ' })).error, 'not_host');
+    await ack(host, 'host_auth', { pin: '4321' });
+    assert.equal((await ack(host, 'set_bgm', { url: 'https://example.com/song.mp3' })).error, 'invalid_url');
+    const changed = once(stage, 'bgm_changed');
+    assert.deepEqual(await ack(host, 'set_bgm', { url: '' }), { ok: true, name: null });
+    assert.deepEqual(await changed, { name: null });
+    assert.equal((await (await fetch(`${URL}/api/assets`)).json()).bgmYoutube, null);
+    let failures = 0;
+    host.on('bgm_failed', () => { failures++; });
+    phone.emit('bgm_failed');
+    stage.emit('bgm_failed');
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(failures, 1);
+  } finally {
+    sockets.forEach((s) => s.close());
+    server.kill();
+  }
+});

@@ -5,11 +5,12 @@
 // PNG), the same kind of image a photo of paper produces.
 import { charLesson, graphemes } from './pattern-view.js';
 import { canvasToDataURL, makeCanvas } from './image-processor.js';
+import { svgIcon } from './icons.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const PENS = ['#1b1b1b', '#c0392b', '#1e5bb8', '#1f7a43'];
+const PENS = ['#1E1A15', '#B5452E', '#26476E', '#2E6B4F'];
 const LEADING_VOWELS = /^[เแโใไ]$/;
 const isSpace = (c) => /^\s+$/.test(c);
 // drawings are kept while the page is open, so closing the pad loses nothing
@@ -40,24 +41,24 @@ export function openWritePad({ lines, s, onDone, toast = () => {}, vibrate = () 
 
   const view = h(`<div class="wp" role="dialog" aria-modal="true" aria-label="${esc(s.title)}">
     <header class="wp-top">
-      <button class="wp-x" data-a="close" aria-label="${esc(s.close)}">✕</button>
+      <button type="button" class="btn btn-quiet btn-icon" data-a="close" aria-label="${esc(s.close)}">${svgIcon('close')}</button>
       <div class="wp-title">${esc(s.title)}</div>
-      <button class="wp-finish" data-a="finish">✓ ${esc(s.done)}</button>
+      <button type="button" class="btn btn-sm" data-a="finish">${svgIcon('check', 18)}${esc(s.done)}</button>
     </header>
     <div class="wp-lines"></div>
     <div class="wp-box"><svg class="wp-lesson" aria-hidden="true"></svg><canvas></canvas><div class="wp-count"></div></div>
     <p class="wp-tip"></p>
     <div class="wp-tools">
-      <button class="wp-tool primary" data-a="play">▶ ${esc(s.how)}</button>
-      <button class="wp-tool" data-a="slow">🐢 ${esc(s.slow)}</button>
-      <button class="wp-tool" data-a="guide" aria-pressed="true">👁 ${esc(s.guide)}</button>
-      <button class="wp-tool" data-a="undo">↶ ${esc(s.undo)}</button>
-      <button class="wp-tool" data-a="clear">🗑 ${esc(s.clear)}</button>
+      <button type="button" class="btn btn-sm" data-a="play">${svgIcon('play', 18)}${esc(s.how)}</button>
+      <button type="button" class="btn btn-sm" data-a="slow">${svgIcon('slow', 18)}${esc(s.slow)}</button>
+      <button type="button" class="btn btn-sm" data-a="guide" aria-pressed="true">${svgIcon('eye', 18)}${esc(s.guide)}</button>
+      <button type="button" class="btn btn-sm btn-quiet" data-a="undo">${svgIcon('undo', 18)}${esc(s.undo)}</button>
+      <button type="button" class="btn btn-sm btn-quiet" data-a="clear">${svgIcon('erase', 18)}${esc(s.clear)}</button>
     </div>
-    <div class="wp-pens">${PENS.map((p, i) => `<button type="button" style="background:${p}" class="${i ? '' : 'on'}" data-pen="${p}" aria-label="pen ${i + 1}"></button>`).join('')}</div>
+    <div class="wp-pens">${PENS.map((p, i) => `<button type="button" style="--pen:${p}" class="${i ? '' : 'on'}" data-pen="${p}" aria-label="pen ${i + 1}"></button>`).join('')}</div>
     <div class="wp-nav">
-      <button class="btn wp-prev" data-a="prev">‹ ${esc(s.prev)}</button>
-      <button class="btn btn-primary wp-next" data-a="next"></button>
+      <button type="button" class="btn btn-lg wp-prev" data-a="prev">${svgIcon('chevron-left')}${esc(s.prev)}</button>
+      <button type="button" class="btn btn-lg btn-primary wp-next" data-a="next"></button>
     </div>
   </div>`);
   document.body.appendChild(view);
@@ -151,9 +152,9 @@ export function openWritePad({ lines, s, onDone, toast = () => {}, vibrate = () 
     lesson = charLesson(svg, u.ch, u.script);
     lesson.setGuide(guide);
     box.className = `wp-box ${u.script}`;
-    $('.wp-tip').textContent = u.script === 'ja' ? s.strokeTip : s.thaiTip;
+    $('.wp-tip').innerHTML = `${svgIcon('tip', 18)}${esc(u.script === 'ja' ? s.strokeTip : s.thaiTip)}`;
     const last = pos === order.length - 1;
-    $('.wp-next').innerHTML = last ? `✓ ${esc(s.done)}` : `${esc(s.next)} ›`;
+    $('.wp-next').innerHTML = last ? `${svgIcon('check')}${esc(s.done)}` : `${esc(s.next)}${svgIcon('chevron-right')}`;
     $('.wp-prev').disabled = pos === 0;
     renderLines();
     redraw();
@@ -183,7 +184,7 @@ export function openWritePad({ lines, s, onDone, toast = () => {}, vibrate = () 
       case 'finish': finish(); break;
       case 'play': lesson.play(1); break;
       case 'slow': lesson.play(0.4); break;
-      case 'guide': guide = !guide; lesson.setGuide(guide); b.setAttribute('aria-pressed', String(guide)); b.classList.toggle('off', !guide); break;
+      case 'guide': guide = !guide; lesson.setGuide(guide); b.setAttribute('aria-pressed', String(guide)); break;
       case 'undo': u.strokes.pop(); redraw(); renderLines(); break;
       case 'clear': u.strokes.length = 0; redraw(); renderLines(); break;
       case 'prev': if (pos > 0) { pos--; show(); } break;
