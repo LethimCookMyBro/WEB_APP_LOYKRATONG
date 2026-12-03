@@ -189,17 +189,26 @@ function spawnKrathong(data, opt = {}) {
     fleet.setColors(slot, data.colors);
   }
   const id = String(data.id);
-  const speed = (1 / LAP_SECONDS) * (0.88 + hash01(id, 1) * 0.24);
   const elapsed = opt.elapsed || 0;
+  // every guest krathong drifts its own way (glide distance, pace, lane, wander) so arrivals scatter over the water
+  const reach = isHost ? 1 : 0.35 + hash01(id, 5) * 1.9;
+  const glideT = GLIDE_T * (isHost ? 1 : 0.7 + 0.6 * reach); // longer glides take longer, so launches stay gentle
   const f = {
     data, slot, model, isHost, id,
     nx: 0, nz: 0,
     scale: isHost ? 1.5 : 1,
-    speed,
+    speed: (1 / LAP_SECONDS) * (isHost ? 0.88 + hash01(id, 1) * 0.24 : 0.6 + hash01(id, 1) * 0.8),
+    dir: isHost || hash01(id, 8) < 0.5 ? 1 : -1, // half set off down the left bank, half down the right
     u0: hash01(id, 4) * 0.025,
     u: 0,
-    lane: isHost ? 0 : (hash01(id, 2) - 0.5) * 9,
+    glideT,
+    glideGain: (78 * reach) / glideT,
+    lane: isHost ? 0 : -2 + hash01(id, 2) * 11,
+    wander: isHost ? 0 : 1 + hash01(id, 6) * 1.5,
+    wanderRate: (2 * Math.PI) / (40 + hash01(id, 7) * 60),
     push: 0,
+    ahead: 0,
+    tx: 0, tz: 1,
     phase: hash01(id, 3) * 10,
     entry: opt.entry ? 0 : 1,
     retiring: false,
@@ -215,8 +224,8 @@ function spawnKrathong(data, opt = {}) {
   });
   f.u = loopU(f, performance.now());
   const p = loopAt(f.u);
-  // the lane offset updateKrathongs applies, so ripples and light start under the krathong, not mid-river
-  f.x = p.x - p.tz * f.lane; f.z = p.z + p.tx * f.lane;
+  // lanes fan out from zero during the glide, so a new krathong (and its ripples and light) starts on the loop line
+  f.x = p.x; f.z = p.z;
   if (opt.entry) {
     if (document.hidden) f.entry = 1;
     else {
@@ -235,13 +244,14 @@ function spawnKrathong(data, opt = {}) {
  * Position along the loop from wall-clock age only (frame-rate independent):
  * a quick glide out from the pier for the first seconds, then a slow drift.
  */
-// reduced motion keeps the same glide distance (GAIN * T / 2) but spreads it over a slower, longer glide
-const GLIDE_T = reducedMotion ? 18 : 6.5; const GLIDE_GAIN = 78 / GLIDE_T;
+// reduced motion keeps each glide distance (glideGain * glideT / 2) but spreads it over a slower, longer glide
+const GLIDE_T = reducedMotion ? 18 : 6.5;
+const LOOP_LENGTH = loopCurve.getLength();
 function loopU(f, nowMs) {
   const age = Math.max(0, (nowMs - f.born) / 1000);
-  const a = Math.min(age, GLIDE_T);
-  const glide = GLIDE_GAIN * (a - (a * a) / (2 * GLIDE_T));
-  return f.u0 + f.speed * (age + glide);
+  const a = Math.min(age, f.glideT);
+  const glide = f.glideGain * (a - (a * a) / (2 * f.glideT));
+  return f.dir * (f.u0 + f.speed * (age + glide)) + f.ahead / LOOP_LENGTH;
 }
 
 function removeKrathong(f) {
@@ -260,8 +270,9 @@ const ROCK = reducedMotion ? 0.4 : 1.8;
 
 function updateKrathongs(t, dt) {
   const n = floating.length;
-  // separation: push krathongs sideways when they get close
-  for (let i = 0; i < n; i++) floating[i].push *= Math.max(0, 1 - dt * 0.15);
+  // separation: shove close pairs apart, along the river and across it
+  const keep = Math.max(0, 1 - dt * 0.15);
+  for (let i = 0; i < n; i++) { floating[i].push *= keep; floating[i].ahead *= keep; }
   for (let i = 0; i < n; i++) {
     const a = floating[i];
     for (let j = i + 1; j < n; j++) {
@@ -270,9 +281,11 @@ function updateKrathongs(t, dt) {
       const min = 1.6 * (a.scale + b.scale) + 0.6; // keep krathongs well apart
       const d2 = dx * dx + dz * dz;
       if (d2 < min * min && d2 > 1e-6) {
-        const k = (min - Math.sqrt(d2)) / min * dt * 2.2;
-        const side = (a.lane + a.push) >= (b.lane + b.push) ? 1 : -1;
-        a.push += side * k; b.push -= side * k;
+        const d = Math.sqrt(d2);
+        const k = ((min - d) / min) * dt * 3.3 / d;
+        // each in its own frame: the two legs of the loop run in opposite directions
+        a.ahead += (dx * a.tx + dz * a.tz) * k; a.push += (dz * a.tx - dx * a.tz) * k;
+        b.ahead -= (dx * b.tx + dz * b.tz) * k; b.push -= (dz * b.tx - dx * b.tz) * k;
       }
     }
   }
@@ -287,15 +300,20 @@ function updateKrathongs(t, dt) {
     }
     f.entry = Math.min(1, f.entry + dt / 1.3);
     f.push = Math.max(-5, Math.min(5, f.push));
+    f.ahead = Math.max(-6, Math.min(6, f.ahead));
     const L = loopAt(f.u);
+    f.tx = L.tx; f.tz = L.tz;
     const nx = -L.tz; const nz = L.tx; // normal (unnormalised tangent is ~unit)
-    const lat = f.lane + f.push;
+    // lanes fan out from the pier during the glide; -2..9 keeps clear of the near bank on the right-hand leg
+    const age = (nowMs - f.born) / 1000; const s = Math.min(1, age / f.glideT);
+    const sway = f.lane + f.wander * Math.sin(age * f.wanderRate + f.phase);
+    const lat = Math.max(-2, Math.min(9, sway * s * s * (3 - 2 * s) + f.push));
     const x = L.x + nx * lat; const z = L.z + nz * lat;
     f.x = x; f.z = z;
     const y = floatPose(f, x, z, t * water.motion, dt, ROCK) - (1 - f.entry) * 0.6;
     const pop = f.entry < 1 && !reducedMotion ? 1 + Math.sin(f.entry * Math.PI) * 0.25 : 1;
     const sc = f.scale * Math.min(1, f.entry * 1.4) * pop * Math.max(0, f.retire);
-    floatQuat(quat, f, Math.atan2(L.tx, L.tz) + (reducedMotion ? 0 : Math.sin(t * 0.15 + f.phase) * 0.6));
+    floatQuat(quat, f, Math.atan2(L.tx * f.dir, L.tz * f.dir) + (reducedMotion ? 0 : Math.sin(t * 0.15 + f.phase) * 0.6));
     if (f.model) {
       f.model.group.position.set(x, y, z);
       f.model.group.quaternion.copy(quat);
