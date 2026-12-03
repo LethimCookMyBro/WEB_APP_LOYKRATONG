@@ -13,6 +13,7 @@ import { getWish } from './language-data.js';
 import { audio } from './audio.js';
 import { assetFlags } from './assets.js';
 import { svgIcon, svgMark } from './icons.js';
+import { createRiverside } from './riverside.js';
 
 const params = new URLSearchParams(location.search);
 const MAX_KRATHONGS = Number(params.get('max')) || 300;
@@ -68,92 +69,10 @@ function frameAt(u) {
   return { p, tan, n };
 }
 
-/* ---------- river banks ---------- */
-function buildBanks() {
-  const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x14231f, roughness: 1 });
-  for (const side of [-1, 1]) {
-    const pos = []; const idx = [];
-    const N = 90; const rows = 6;
-    for (let i = 0; i <= N; i++) {
-      const u = i / N;
-      const { p, n } = frameAt(u);
-      for (let r = 0; r < rows; r++) {
-        const off = halfWidth(u) + (r === 0 ? 0 : Math.pow(r / (rows - 1), 1.6) * 160) + Math.sin(i * 1.7 + side) * 0.8;
-        const y = r === 0 ? -0.2 : 0.35 + r * 0.4 + Math.sin(i * 0.9 + r) * 0.2;
-        pos.push(p.x + n.x * off * side, y, p.z + n.z * off * side);
-      }
-    }
-    // extend behind the camera
-    for (let i = 0; i < N; i++) {
-      for (let r = 0; r < rows - 1; r++) {
-        const a = i * rows + r; const b = a + rows;
-        if (side > 0) idx.push(a, b, a + 1, b, b + 1, a + 1); else idx.push(a, a + 1, b, b, a + 1, b + 1);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    group.add(new THREE.Mesh(geo, mat));
-  }
-  // near shore under the camera / around the pier
-  const near = new THREE.Mesh(new THREE.PlaneGeometry(200, 40), mat);
-  near.rotation.x = -Math.PI / 2; near.position.set(0, 0.3, 30);
-  group.add(near);
-  // trees (dark silhouettes)
-  const treeGeo = new THREE.IcosahedronGeometry(1, 2);
-  {
-    const p = treeGeo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i); const y = p.getY(i); const z = p.getZ(i);
-      const k = 1 + Math.sin(x * 4.1 + y * 2.3) * 0.1 + Math.sin(z * 5.3 - y * 3.1) * 0.08;
-      p.setXYZ(i, x * k, (y < 0 ? y * 0.55 : y * 0.9) * k, z * k);
-    }
-    treeGeo.computeVertexNormals();
-  }
-  const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, 2, 5);
-  const treeM = new THREE.MeshStandardMaterial({ color: 0x10201b, roughness: 1 });
-  const trees = new THREE.InstancedMesh(treeGeo, treeM, 240);
-  const trunks = new THREE.InstancedMesh(trunkGeo, treeM, 120);
-  const d = new THREE.Object3D();
-  for (let i = 0; i < 120; i++) {
-    const u = 0.12 + Math.random() * 0.85; const side = i % 2 ? 1 : -1;
-    const { p, n } = frameAt(u);
-    const off = halfWidth(u) + 7 + Math.random() * 30;
-    const s = 1.2 + Math.random() * 1.6 + u * 2;
-    const x = p.x + n.x * off * side; const z = p.z + n.z * off * side;
-    d.position.set(x, 2 + s * 0.8, z);
-    d.scale.set(s, s * (1 + Math.random() * 0.5), s); d.rotation.set(0, Math.random() * 6, 0); d.updateMatrix();
-    trees.setMatrixAt(i * 2, d.matrix);
-    d.position.set(x + (Math.random() - 0.5) * s * 1.4, 2 + s * (0.3 + Math.random() * 0.5), z + (Math.random() - 0.5) * s * 1.4);
-    d.scale.setScalar(s * (0.55 + Math.random() * 0.25)); d.rotation.set(0, Math.random() * 6, 0); d.updateMatrix();
-    trees.setMatrixAt(i * 2 + 1, d.matrix);
-    d.position.set(x, 1, z); d.scale.set(1, 1, 1); d.updateMatrix();
-    trunks.setMatrixAt(i, d.matrix);
-  }
-  group.add(trees, trunks);
-  return group;
-}
-scene.add(buildBanks());
-
-/* ---------- bank lamps ---------- */
-const bankLamps = [];
-{
-  const postM = new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.9 });
-  const postG = new THREE.CylinderGeometry(0.08, 0.1, 2.2, 6);
-  for (let i = 0; i < 18; i++) {
-    const u = 0.02 + i * 0.045; const side = i % 2 ? 1 : -1;
-    const { p, n } = frameAt(u);
-    const off = halfWidth(u) + 1.2;
-    const x = p.x + n.x * off * side; const z = p.z + n.z * off * side;
-    const post = new THREE.Mesh(postG, postM); post.position.set(x, 1.3, z); scene.add(post);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xf2c48a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.2 }));
-    glow.position.set(x, 2.55, z); glow.scale.setScalar(1.1);
-    scene.add(glow);
-    bankLamps.push({ x, z, glow });
-  }
-}
+/* ---------- the riverside town ---------- */
+const riverside = createRiverside({ frameAt, halfWidth, camera, reducedMotion });
+scene.add(riverside.group);
+const bankLamps = riverside.lights;
 
 /* ---------- pier (ท่าน้ำ) ---------- */
 {
@@ -200,7 +119,6 @@ function applyLook(dt) {
   lanterns.uniforms.uAmount.value = look.lanterns;
   lanterns.uniforms.uBright.value = 0.3 + 0.4 * c;
   renderer.toneMappingExposure = 0.94 + 0.12 * c;
-  for (const b of bankLamps) b.glow.material.opacity = 0.16 + 0.12 * c;
 }
 
 /* ------------------------------------------------------------------ */
@@ -635,6 +553,7 @@ function frame() {
   const t = clock.elapsedTime;
   water.update(t); sky.update(t); lanterns.update(t); fireflies.update(t);
   applyLook(dt);
+  riverside.update(t, look.ceremony);
   farLights.update(t);
   aimCamera(t, dt);
   updateKrathongs(t, dt);
