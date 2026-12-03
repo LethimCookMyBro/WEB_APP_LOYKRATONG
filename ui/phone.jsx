@@ -129,10 +129,11 @@ function App() {
   const online = link === 'online';
   const ctx = { state, update, t, go, targetScript, online, link, ceremony, justOpened };
   const idx = STEPS.indexOf(step);
+  // shown only while offline; it keeps its space so nothing shifts when it appears
   const conn = (
-    <span className="conn" role="status" style={link === 'connecting' ? { visibility: 'hidden' } : undefined}>
-      <span className={`dot ${online ? 'on' : 'off'}`} />
-      {state.mode ? t(online ? 'connOn' : 'connOff') : (online ? 'ออนไลน์ · 接続中' : 'ออฟไลน์ · 未接続')}
+    <span className="conn" role="status" style={link === 'offline' ? undefined : { visibility: 'hidden' }}>
+      <span className="dot off" />
+      {state.mode ? t('connOff') : 'ออฟไลน์ · 未接続'}
     </span>
   );
 
@@ -732,7 +733,7 @@ function SendView({ state, update, t, go, ceremony, justOpened, online, link }) 
       <div className="float-ui">
         <div className="float-top">
           <Button size="sm" icon="chevron-left" onClick={() => go('capture')}>{t('edit')}</Button>
-          <span className="float-chip" role="status" style={link === 'connecting' ? { visibility: 'hidden' } : undefined}><span className={`dot ${online ? 'on' : 'off'}`} />{t(online ? 'connOn' : 'connOff')}</span>
+          <span className="float-chip" role="status" style={link === 'offline' ? undefined : { visibility: 'hidden' }}><span className="dot off" />{t('connOff')}</span>
         </div>
         {scene === 'none' && (
           <div className="nowebgl">

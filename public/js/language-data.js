@@ -635,7 +635,7 @@ export function katakanaReading(kata) {
 export const UI = {
   th: {
     appTitle: 'ลอยกระทง',
-    connOn: 'ออนไลน์', connOff: 'ออฟไลน์',
+    connOff: 'ออฟไลน์',
     back: 'ย้อนกลับ', next: 'ต่อไป',
     stepName: 'ชื่อ', stepWish: 'คำอธิษฐาน', stepWrite: 'เขียน', stepCapture: 'ตรวจดู', stepSend: 'ส่ง',
     stepOf: '{n}/5',
@@ -707,7 +707,7 @@ export const UI = {
   },
   ja: {
     appTitle: 'ロイクラトン',
-    connOn: '接続中', connOff: '未接続',
+    connOff: '未接続',
     back: 'もどる', next: 'つぎへ',
     stepName: 'なまえ', stepWish: 'ねがい', stepWrite: '書く', stepCapture: 'かくにん', stepSend: '送る',
     stepOf: '{n}/5',
