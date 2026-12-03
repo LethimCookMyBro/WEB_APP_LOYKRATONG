@@ -25,7 +25,7 @@ const $ = (s) => document.querySelector(s);
 /* ------------------------------------------------------------------ */
 const canvas = $('#stage-canvas');
 // Projectors are usually 1080p: render at 1x and let MSAA smooth the edges.
-const env = createRenderer(canvas, { pixelRatio: Number(params.get('pr')) || 1, bloomStrength: 0.4, bloomScale: 0.4, msaa: Number(params.get('msaa') ?? 4) });
+const env = createRenderer(canvas, { pixelRatio: Number(params.get('pr')) || 1, bloomStrength: 0.4, bloomScale: 0.4, msaa: Number(params.get('msaa') ?? 2) }); // 4x looked the same on a projector and cost a quarter of the frame rate on an integrated GPU
 const { scene, camera, renderer } = env;
 const reducedMotion = prefersReducedMotion();
 const envMap = nightEnvironment(renderer);
@@ -587,7 +587,8 @@ function frame() {
   updateKrathongs(t, dt);
   landingFx.update(t, dt, lampLights);
   env.render();
-  governor.tick(dt);
+  // the governor only ever steps down, so the 14 s opening show must not cost the rest of the night its resolution
+  if (!landingFx.opening) governor.tick(dt);
 }
 frame();
 window.addEventListener('resize', env.resize);

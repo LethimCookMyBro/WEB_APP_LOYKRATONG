@@ -604,6 +604,7 @@ export function createLandingFx({ scene, water, renderer, reducedMotion = false,
     land,
     /** Starts the opening timeline; its landing beat falls `delay` seconds from now. */
     open(f, seed, delay) { opening.start(f, seed, delay); },
+    get opening() { return opening.state === 'playing'; },
     update,
   };
 }
